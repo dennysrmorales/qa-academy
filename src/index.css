@@ -1,0 +1,80 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-800: #3730a3;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+/* Visible keyboard focus everywhere (the course teaches it, so the app does it). */
+:focus-visible {
+  outline: 2px solid var(--color-brand-600);
+  outline-offset: 2px;
+}
+
+/* Lesson and ticket text rendered from markdown */
+.prose-qa {
+  @apply text-[15px] leading-relaxed text-slate-700;
+}
+.prose-qa p {
+  @apply my-3;
+}
+.prose-qa h3 {
+  @apply mt-5 mb-2 font-semibold text-slate-900;
+}
+.prose-qa ul {
+  @apply my-3 list-disc space-y-1 pl-6;
+}
+.prose-qa ol {
+  @apply my-3 list-decimal space-y-1 pl-6;
+}
+.prose-qa strong {
+  @apply font-semibold text-slate-900;
+}
+.prose-qa code {
+  @apply rounded bg-slate-100 px-1 py-0.5 font-mono text-[13px] text-slate-800;
+}
+.prose-qa pre {
+  @apply my-3 overflow-x-auto rounded-lg bg-slate-900 p-4 text-[13px] leading-snug text-slate-100;
+}
+.prose-qa pre code {
+  @apply bg-transparent p-0 text-slate-100;
+}
+.prose-qa table {
+  @apply my-4 w-full border-collapse text-sm;
+}
+.prose-qa th {
+  @apply border-b-2 border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-800;
+}
+.prose-qa td {
+  @apply border-b border-slate-100 px-3 py-2 align-top;
+}
+.prose-qa blockquote {
+  @apply my-3 border-l-4 border-brand-200 bg-brand-50 py-2 pl-4 text-slate-700 italic;
+}
+.prose-qa a {
+  @apply text-brand-700 underline;
+}
+.prose-qa > :first-child {
+  @apply mt-0;
+}
+.prose-qa.compact {
+  @apply text-sm;
+}
