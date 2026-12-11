@@ -53,9 +53,11 @@ function Workspace({ ticket }: { ticket: Ticket }) {
   const startTicket = useProgress((s) => s.startTicket)
   const attemptNo = useProgress((s) => s.ticketAttempts[ticket.id]?.length ?? 0)
 
+  // Start (or resume) the draft once, on entry. Not on every change: submitting deletes the draft
+  // just before we navigate away, and that must not create a fresh one.
   useEffect(() => {
-    if (!draft) startTicket(ticket.id)
-  }, [draft, startTicket, ticket.id])
+    startTicket(ticket.id)
+  }, [startTicket, ticket.id])
 
   const { runtime, error } = useCreateRuntime({ key: `${ticket.id}:${attemptNo}`, snapshot: ticket.snapshot, flags: ticket.bugFlags })
 

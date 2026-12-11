@@ -21,7 +21,3 @@ export const APP_NAMES: Record<AppId, string> = {
   taskboard: 'TaskBoard',
   banklite: 'BankLite',
 }
-
-export function areasFor(appIds: AppId[]): string[] {
-  return appIds.flatMap((a) => (appIds.length > 1 ? APP_AREAS[a].map((x) => x) : APP_AREAS[a]))
-}

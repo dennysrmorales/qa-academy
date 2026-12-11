@@ -12,8 +12,9 @@ export function isCorrect(q: Question, response: number[]): boolean {
 
 /** Deterministic shuffle so the order question never starts already solved. */
 function initialOrder(q: Question): number[] {
+  if (q.type !== 'order' || !Array.isArray(q.answer)) return []
   const idx = q.options.map((_, i) => i)
-  const ans = q.answer as number[]
+  const ans = q.answer
   const rotated = [...idx.slice(1), idx[0]]
   return rotated.join() === ans.join() ? [...idx].reverse() : idx.join() === ans.join() ? rotated : idx
 }
