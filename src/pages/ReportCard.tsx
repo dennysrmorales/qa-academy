@@ -1,0 +1,263 @@
+// Feedback after submitting a ticket. The grade is recomputed from the stored attempt (grading is deterministic).
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import type { AnswerBug, BugReport, Ticket } from '../types'
+import { LESSONS_BY_ID, TICKETS_BY_ID } from '../content'
+import { grade, POINTS } from '../lab/grading/grade'
+import type { GradeResult, ReportMatch } from '../lab/grading/grade'
+import { verdictOptions } from '../lab/workspace/ReportsTab'
+import { bestTicket } from '../store/derive'
+import { useProgress } from '../store/progress'
+import { Button, Card, Pill, SectionTitle } from '../components/ui'
+
+const scoreColor = (s: number) => (s >= 85 ? 'text-emerald-600' : s >= 70 ? 'text-brand-600' : s >= 50 ? 'text-amber-600' : 'text-rose-600')
+
+export function ReportCardPage() {
+  const { ticketId = '', attempt = '' } = useParams()
+  const ticket = TICKETS_BY_ID[ticketId]
+  const attempts = useProgress((s) => s.ticketAttempts[ticketId])
+  const p = useProgress()
+  const navigate = useNavigate()
+  const startTicket = useProgress((s) => s.startTicket)
+  const n = Number(attempt)
+  const a = attempts?.[n - 1]
+  if (!ticket || !a) return <Navigate to="/lab" replace />
+
+  const result = grade(ticket, a)
+  const best = bestTicket(p, ticket.id) ?? a.score
+  const first = attempts[0].score
+  const lesson = LESSONS_BY_ID[ticket.answerKey.lessonLink]
+  const retry = () => {
+    startTicket(ticket.id)
+    navigate(`/lab/${ticket.id}`)
+  }
+
+  return (
+    <div className="space-y-6">
+      <Link to="/lab" className="text-sm text-slate-600 hover:text-brand-700">
+        ← Back to the Lab
+      </Link>
+      <Card className="flex flex-wrap items-center gap-6 p-6">
+        <div className="text-center">
+          <p className={`text-5xl font-bold tabular-nums ${scoreColor(a.score)}`}>{a.score}</p>
+          <p className="text-xs text-slate-500">out of 100</p>
+        </div>
+        <div className="min-w-60 flex-1">
+          <p className="font-mono text-sm text-slate-500">
+            {ticket.id} · attempt {n} of {attempts.length}
+          </p>
+          <h1 className="text-xl font-bold text-slate-900">{ticket.title}</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            First attempt <strong>{first}</strong> · Best <strong>{best}</strong>
+            {a.timedOut && <Pill color="amber" className="ml-2">⏱ Submitted when time ran out</Pill>}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={retry}>
+            ↺ Retry ticket
+          </Button>
+          <Link to="/lab" className="inline-flex items-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
+            Next ticket
+          </Link>
+        </div>
+      </Card>
+
+      <Breakdown ticket={ticket} result={result} />
+
+      {ticket.type !== 'exploratory' && <VerdictSection ticket={ticket} verdict={a.verdict} correct={result.verdictCorrect} />}
+
+      {ticket.answerKey.bugs.length > 0 && <BugsSection ticket={ticket} result={result} reports={a.reports} />}
+
+      {a.reports.length > 0 && <ReportsSection ticket={ticket} result={result} reports={a.reports} />}
+
+      {result.criteria.length > 0 && (
+        <section>
+          <SectionTitle>Acceptance criteria</SectionTitle>
+          <ul className="space-y-2">
+            {result.criteria.map((c) => (
+              <li key={c.index} className={`rounded-lg border p-3 text-sm ${c.penalty ? 'border-rose-200 bg-rose-50' : 'border-emerald-200 bg-emerald-50'}`}>
+                <p className="font-medium text-slate-900">
+                  {c.penalty ? '✗' : '✓'} AC{c.index + 1}. {c.text}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  You marked <strong>{c.mark}</strong>; the right answer is <strong>{c.expected}</strong>. {c.penalty ? `−${c.penalty} points. ${c.reason}.` : ''}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section>
+        <SectionTitle>What was going on</SectionTitle>
+        <Card className="space-y-3 p-5 text-sm leading-relaxed text-slate-700">
+          <p>{ticket.answerKey.explanation}</p>
+          <p>
+            <strong className="text-slate-900">How a senior QA would find it:</strong> {ticket.answerKey.howToFind}
+          </p>
+          {lesson && (
+            <p>
+              📘 Review:{' '}
+              <Link to={`/lesson/${lesson.id}`} className="font-medium text-brand-700 underline">
+                Lesson {lesson.id}: {lesson.title}
+              </Link>
+            </p>
+          )}
+        </Card>
+      </section>
+    </div>
+  )
+}
+
+function Breakdown({ ticket, result }: { ticket: Ticket; result: GradeResult }) {
+  const b = result.breakdown
+  const rows: { label: string; value: number; max?: number }[] = result.exploratory
+    ? [
+        { label: `Bugs found (${Math.round(result.exploratory.recall * 100)}% of planted bugs)`, value: b.recallPoints, max: 70 },
+        { label: `Accuracy (${Math.round(result.exploratory.precision * 100)}% of your reports were real, new bugs)`, value: b.precisionPoints, max: 30 },
+      ]
+    : [
+        { label: 'Verdict', value: b.verdict, max: POINTS.verdict },
+        { label: ticket.answerKey.hasBug ? 'Bug identification' : 'No false alarm', value: b.identification, max: POINTS.identification },
+        { label: ticket.answerKey.hasBug ? 'Report quality' : 'Judgement', value: b.quality, max: POINTS.quality },
+      ]
+  if (b.criteria) rows.push({ label: 'Acceptance criteria', value: b.criteria })
+  if (b.hints) rows.push({ label: 'Hints used', value: b.hints })
+  return (
+    <section>
+      <SectionTitle>Score breakdown</SectionTitle>
+      <Card className="divide-y divide-slate-100">
+        {rows.map((r) => (
+          <div key={r.label} className="flex items-center gap-3 px-5 py-2.5 text-sm">
+            <span className="flex-1 text-slate-700">{r.label}</span>
+            {r.max !== undefined && (
+              <span className="h-2 w-32 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                <span className="block h-full rounded-full bg-brand-500" style={{ width: `${Math.max(0, (r.value / r.max) * 100)}%` }} />
+              </span>
+            )}
+            <span className={`w-20 text-right font-semibold tabular-nums ${r.value < 0 ? 'text-rose-700' : 'text-slate-900'}`}>
+              {r.value > 0 && r.max === undefined ? '+' : ''}
+              {Math.round(r.value * 10) / 10}
+              {r.max !== undefined && <span className="font-normal text-slate-400"> / {r.max}</span>}
+            </span>
+          </div>
+        ))}
+      </Card>
+    </section>
+  )
+}
+
+function VerdictSection({ ticket, verdict, correct }: { ticket: Ticket; verdict: string | null; correct: boolean }) {
+  const opts = verdictOptions(ticket)
+  const label = (v: string | null) => opts.find((o) => o.value === v)?.label ?? 'No verdict'
+  return (
+    <section>
+      <SectionTitle>Verdict</SectionTitle>
+      <Card className={`p-4 text-sm ${correct ? 'border-emerald-200' : 'border-rose-200'}`}>
+        <p>
+          {correct ? '✓' : '✗'} You chose <strong>{label(verdict)}</strong>.
+          {!correct && (
+            <>
+              {' '}
+              The right call was <strong>{label(ticket.answerKey.verdict)}</strong>.
+            </>
+          )}
+        </p>
+        {!ticket.answerKey.hasBug && <p className="mt-1 text-slate-600">There was no bug on this ticket. Knowing when to say "this works" is part of the job.</p>}
+      </Card>
+    </section>
+  )
+}
+
+function BugsSection({ ticket, result, reports }: { ticket: Ticket; result: GradeResult; reports: BugReport[] }) {
+  return (
+    <section>
+      <SectionTitle>Planted bugs</SectionTitle>
+      <ul className="space-y-3">
+        {ticket.answerKey.bugs.map((bug) => {
+          const level = result.perBug[bug.flagId] ?? 'none'
+          const m = result.matches.find((x) => x.flagId === bug.flagId && !x.duplicate)
+          const r = m && reports.find((x) => x.id === m.reportId)
+          return (
+            <li key={bug.flagId}>
+              <Card className="p-4 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Pill color={level === 'full' ? 'green' : level === 'half' ? 'amber' : 'red'}>{level === 'full' ? 'Found' : level === 'half' ? 'Partly identified' : 'Missed'}</Pill>
+                  <Pill>{bug.category}</Pill>
+                  <Pill color="blue">{bug.area}</Pill>
+                  <span className="text-xs text-slate-500">Severity: {bug.acceptableSeverities.join(' or ')}</span>
+                </div>
+                <p className="mt-2 text-slate-800">{bug.explanation}</p>
+                {r && m && level === 'half' && <p className="mt-1 text-xs text-amber-800">{halfReason(m, bug, r)}</p>}
+                {level !== 'full' && (
+                  <p className="mt-2 text-slate-600">
+                    <strong className="text-slate-800">How to find it:</strong> {bug.howToFind}
+                  </p>
+                )}
+              </Card>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+function halfReason(m: ReportMatch, bug: AnswerBug, r: BugReport) {
+  if (!m.categoryMatch) return `Your report "${r.title}" points at the right bug but used category "${r.category}". It's a ${bug.category} bug.`
+  if (!m.areaMatch) return `Your report "${r.title}" found it but chose area "${r.area}". The affected area is ${bug.area}.`
+  return ''
+}
+
+function ReportsSection({ ticket, result, reports }: { ticket: Ticket; result: GradeResult; reports: BugReport[] }) {
+  return (
+    <section>
+      <SectionTitle>Your bug reports</SectionTitle>
+      <ul className="space-y-3">
+        {reports.map((r, i) => {
+          const m = result.matches.find((x) => x.reportId === r.id)
+          const q = result.quality.find((x) => x.reportId === r.id)
+          const bug = m?.flagId ? ticket.answerKey.bugs.find((b) => b.flagId === m.flagId) : null
+          return (
+            <li key={r.id}>
+              <Card className="p-4 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-slate-900">
+                    {i + 1}. {r.title}
+                  </span>
+                  {m?.duplicate ? (
+                    <Pill color="amber">Duplicate</Pill>
+                  ) : m && m.level !== 'none' ? (
+                    <Pill color="green">Matches a real bug</Pill>
+                  ) : (
+                    <Pill color="red">False positive{ticket.type !== 'exploratory' ? ` (−${POINTS.falsePositive})` : ''}</Pill>
+                  )}
+                </div>
+                {m?.duplicate && <p className="mt-1 text-xs text-slate-600">Another of your reports already covers this bug{bug ? ` (${bug.category}, ${bug.area})` : ''}. One report per bug.</p>}
+                {m && m.level === 'none' && <p className="mt-1 text-xs text-slate-600">This doesn't match any planted bug by category and area. Check that what you saw differs from the spec, not just your expectation.</p>}
+                {q && (
+                  <div className="mt-3">
+                    <p className="mb-1 text-xs font-semibold text-slate-500 uppercase">
+                      Report quality: {Math.round(q.total * 10) / 10} / {POINTS.quality}
+                    </p>
+                    <ul className="grid gap-1 sm:grid-cols-2">
+                      {q.checks.map((c) => (
+                        <li key={c.id} className="text-xs">
+                          <span className={c.passed ? 'text-emerald-700' : 'text-rose-700'}>{c.passed ? '✓' : '✗'}</span> {c.label}
+                          {!c.passed && <span className="block pl-4 text-slate-500">{c.tip}</span>}
+                        </li>
+                      ))}
+                      <li className="text-xs">
+                        <span className={q.evidenceBonus ? 'text-emerald-700' : 'text-slate-400'}>{q.evidenceBonus ? '✓' : '○'}</span> Evidence attached
+                        {q.evidenceBonus ? ` (+${q.evidenceBonus})` : <span className="block pl-4 text-slate-500">Attach a request from the Network panel or a SQL result for a bonus.</span>}
+                      </li>
+                    </ul>
+                  </div>
+                )}
+              </Card>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
