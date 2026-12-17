@@ -137,6 +137,8 @@ export type AnswerBug = {
   area: string
   /** Other area names that are also accepted as a full area match. */
   altAreas?: string[]
+  /** Other categories that are also accepted, for bugs that fairly fit two. */
+  altCategories?: Category[]
   acceptableSeverities: Severity[]
   keywords: string[]
   explanation: string

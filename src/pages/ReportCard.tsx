@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import type { AnswerBug, Attempt, BugReport, Ticket } from '../types'
 import { formatDateTime } from '../lab/clock'
 import { LESSONS_BY_ID, TICKETS_BY_ID } from '../content'
-import { grade, POINTS } from '../lab/grading/grade'
+import { acceptedCategories, grade, POINTS } from '../lab/grading/grade'
 import type { GradeResult, ReportMatch } from '../lab/grading/grade'
 import { pointsLost } from '../lab/grading/pointsLost'
 import type { LostItem } from '../lab/grading/pointsLost'
@@ -281,7 +281,7 @@ function BugsSection({ ticket, result, reports }: { ticket: Ticket; result: Grad
               <Card className="p-4 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <Pill color={level === 'full' ? 'green' : level === 'half' ? 'amber' : 'red'}>{level === 'full' ? 'Found' : level === 'half' ? 'Partly identified' : 'Missed'}</Pill>
-                  <Pill>{bug.category}</Pill>
+                  <Pill>{acceptedCategories(bug)}</Pill>
                   <Pill color="blue">{bug.area}</Pill>
                   <span className="text-xs text-slate-500">Severity: {bug.acceptableSeverities.join(' or ')}</span>
                 </div>
@@ -302,7 +302,7 @@ function BugsSection({ ticket, result, reports }: { ticket: Ticket; result: Grad
 }
 
 function halfReason(m: ReportMatch, bug: AnswerBug, r: BugReport) {
-  if (!m.categoryMatch) return `Your report "${r.title}" points at the right bug but used category "${r.category}". It's a ${bug.category} bug.`
+  if (!m.categoryMatch) return `Your report "${r.title}" points at the right bug but used category "${r.category}". It's a ${acceptedCategories(bug)} bug.`
   if (!m.areaMatch) return `Your report "${r.title}" found it but chose area "${r.area}". The affected area is ${bug.area}.`
   return ''
 }

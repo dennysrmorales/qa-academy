@@ -1,4 +1,6 @@
 import type { GlossaryTerm } from '../types'
+import { CATEGORIES } from '../types'
+import { CATEGORY_HELP } from './categories'
 
 const t = (id: string, term: string, lessonId: string, definition: string): GlossaryTerm => ({ id, term, lessonId, definition })
 
@@ -86,5 +88,15 @@ export const GLOSSARY: GlossaryTerm[] = [
   t('performance-testing', 'Performance testing', '10.2', 'Checking how fast and stable the system is, especially under load.'),
   t('input-validation', 'Input validation', '10.3', 'Checking that data sent to the system is allowed, on the server as well as in the UI.'),
 ]
+
+// Bug categories, generated from the same definitions shown in the bug report form.
+GLOSSARY.push(
+  t('bug-category', 'Bug category', '4.3', 'The kind of problem a bug report describes, such as Validation, Calculation or Data display. Teams use it to route bugs to the right people and to spot patterns. Name the first thing that went wrong, not the visible result.'),
+  ...CATEGORIES.map((c) => {
+    const h = CATEGORY_HELP[c]
+    const slug = c.toLowerCase().replace(/[^a-z]+/g, '-').replace(/-$/, '')
+    return t(`category-${slug}`, `Bug category: ${c}`, '4.3', [h.definition, h.example && `Example: ${h.example}`, h.notTo].filter(Boolean).join(' '))
+  }),
+)
 
 export const GLOSSARY_BY_ID: Record<string, GlossaryTerm> = Object.fromEntries(GLOSSARY.map((g) => [g.id, g]))

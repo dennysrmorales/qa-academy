@@ -147,7 +147,7 @@ In your reports, pick severity based on **user impact**, not on how hard the fix
           'Only actual matters',
         ], 1, 'A bug is the gap between expected and actual.'),
       ],
-      keyTerms: ['bug-report', 'steps-to-reproduce', 'expected-result', 'actual-result'],
+      keyTerms: ['bug-report', 'steps-to-reproduce', 'expected-result', 'actual-result', 'bug-category'],
     },
     {
       id: '4.4',

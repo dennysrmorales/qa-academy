@@ -7,6 +7,7 @@ import { useProgress } from '../../store/progress'
 import { Button, Pill } from '../../components/ui'
 import { useNetworkLog } from '../LabContext'
 import { networkSummary } from './NetworkPanel'
+import { CATEGORY_HELP, CATEGORY_TIPS } from '../../content/categories'
 import { useWorkspace } from './workspaceStore'
 
 export function verdictOptions(ticket: Ticket): { value: Verdict; label: string; help: string }[] {
@@ -180,6 +181,7 @@ function SubmittedAnswers({ ticket, draft }: { ticket: Ticket; draft: TicketDraf
 function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; initial: BugReport; onSave(r: BugReport): void; onCancel(): void }) {
   const [r, setR] = useState<BugReport>(initial)
   const [attempted, setAttempted] = useState(false)
+  const [showCategoryHelp, setShowCategoryHelp] = useState(false)
   const entries = useNetworkLog((s) => s.entries)
   const lastSql = useWorkspace((s) => s.lastSql)
   const set = (patch: Partial<BugReport>) => setR((x) => ({ ...x, ...patch }))
@@ -287,9 +289,21 @@ function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; 
           </select>
         </div>
         <div>
-          <label htmlFor="br-cat" className={label}>
-            Category
-          </label>
+          <div className="mb-1 flex items-center gap-1">
+            <label htmlFor="br-cat" className="text-xs font-medium text-slate-700">
+              Category
+            </label>
+            <button
+              type="button"
+              aria-expanded={showCategoryHelp}
+              aria-controls="br-cat-help"
+              title="What do the categories mean?"
+              onClick={() => setShowCategoryHelp((v) => !v)}
+              className={`grid h-4 w-4 place-items-center rounded-full border text-[10px] leading-none font-bold ${showCategoryHelp ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-400 text-slate-500 hover:border-brand-600 hover:text-brand-700'}`}
+            >
+              ?<span className="sr-only"> What do the categories mean?</span>
+            </button>
+          </div>
           <select id="br-cat" value={r.category} onChange={(e) => set({ category: e.target.value as Category })} className={field}>
             <option value="">Choose…</option>
             {CATEGORIES.map((s) => (
@@ -311,6 +325,17 @@ function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; 
           </select>
         </div>
       </div>
+      {r.category && !showCategoryHelp && <p className="-mt-1 text-xs text-slate-500"><strong className="text-slate-700">{r.category}:</strong> {CATEGORY_HELP[r.category].definition}</p>}
+      {showCategoryHelp && (
+        <CategoryHelpPanel
+          selected={r.category}
+          onPick={(c) => {
+            set({ category: c })
+            setShowCategoryHelp(false)
+          }}
+          onClose={() => setShowCategoryHelp(false)}
+        />
+      )}
       <div>
         <label htmlFor="br-ev" className={label}>
           Evidence <span className="font-normal text-slate-400">(optional, earns a bonus)</span>
@@ -353,5 +378,44 @@ function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; 
         </Button>
       </div>
     </form>
+  )
+}
+
+/** Every category with its definition and an example; picking one fills in the dropdown. */
+function CategoryHelpPanel({ selected, onPick, onClose }: { selected: Category | ''; onPick(c: Category): void; onClose(): void }) {
+  return (
+    <section id="br-cat-help" aria-label="Bug categories" className="rounded-lg border border-brand-200 bg-brand-50/40 p-2.5 text-xs">
+      <div className="mb-1.5 flex items-center justify-between">
+        <h4 className="font-semibold text-slate-900">Which category?</h4>
+        <button type="button" className="text-slate-500 underline" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <ul className="mb-2 space-y-1 text-slate-700">
+        {CATEGORY_TIPS.map((t) => (
+          <li key={t}>💡 {t}</li>
+        ))}
+      </ul>
+      <ul className="max-h-72 space-y-1.5 overflow-auto pr-1">
+        {CATEGORIES.map((c) => {
+          const h = CATEGORY_HELP[c]
+          return (
+            <li key={c} className={`rounded-md border bg-white p-2 ${selected === c ? 'border-brand-500' : 'border-slate-200'}`}>
+              <div className="flex items-start gap-2">
+                <p className="flex-1">
+                  <strong className="text-slate-900">{c}</strong>
+                  <span className="text-slate-700">: {h.definition}</span>
+                </p>
+                <button type="button" className="shrink-0 rounded border border-slate-300 px-1.5 py-0.5 text-[11px] hover:bg-slate-50" onClick={() => onPick(c)} aria-label={`Use ${c}`}>
+                  {selected === c ? 'Chosen' : 'Use'}
+                </button>
+              </div>
+              {h.example && <p className="mt-0.5 text-slate-500">e.g. {h.example}</p>}
+              {h.notTo && <p className="mt-0.5 text-slate-500">↔ {h.notTo}</p>}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
