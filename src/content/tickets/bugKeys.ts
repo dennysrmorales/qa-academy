@@ -125,6 +125,8 @@ export const BUG_KEYS: Record<string, AnswerBug> = {
   TB2: {
     flagId: 'TB2',
     category: 'Search/Filter',
+    // The filter's date comparison is off by a day, so a date bug is a fair reading too.
+    altCategories: ['Data/Dates'],
     area: 'Overdue filter',
     acceptableSeverities: ['Minor', 'Major'],
     keywords: ['overdue', 'today', 'due today', 'filter'],
@@ -162,6 +164,8 @@ export const BUG_KEYS: Record<string, AnswerBug> = {
   TB6: {
     flagId: 'TB6',
     category: 'UI/State',
+    // Cancel writes the edits to the database, so the stored data is changed wrongly too.
+    altCategories: ['Data'],
     area: 'Task edit',
     acceptableSeverities: ['Major', 'Minor'],
     keywords: ['cancel', 'saved', 'discard', 'changes', 'edit'],
@@ -207,6 +211,8 @@ export const BUG_KEYS: Record<string, AnswerBug> = {
   BL5: {
     flagId: 'BL5',
     category: 'Data display',
+    // Wrong default sort order: some teams file sorting under Search/Filter.
+    altCategories: ['Search/Filter'],
     area: 'History',
     acceptableSeverities: ['Minor', 'Major'],
     keywords: ['oldest', 'newest', 'order', 'sorted', 'sort', 'first', 'history'],
@@ -216,6 +222,8 @@ export const BUG_KEYS: Record<string, AnswerBug> = {
   BL6: {
     flagId: 'BL6',
     category: 'Security/Permissions',
+    // A negative amount getting through is also missing validation (on the server).
+    altCategories: ['Validation'],
     area: 'POST /transfers',
     altAreas: ['Transfer amount'],
     acceptableSeverities: ['Critical'],

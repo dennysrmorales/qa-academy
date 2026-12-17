@@ -19,6 +19,15 @@ function areaMatches(bug: AnswerBug, area: string) {
   return area === bug.area || (bug.altAreas ?? []).includes(area)
 }
 
+function categoryMatches(bug: AnswerBug, category: string) {
+  return category === bug.category || (bug.altCategories ?? []).includes(category as AnswerBug['category'])
+}
+
+/** "Validation", or "Security/Permissions or Validation" when a second category is accepted. */
+export function acceptedCategories(bug: Pick<AnswerBug, 'category' | 'altCategories'>) {
+  return [bug.category, ...(bug.altCategories ?? [])].join(' or ')
+}
+
 /** Pair each report with the planted bug it best matches. */
 export function matchReports(ticket: Ticket, reports: BugReport[]) {
   const bugs = ticket.answerKey.bugs
@@ -27,7 +36,7 @@ export function matchReports(ticket: Ticket, reports: BugReport[]) {
   for (const r of reports) {
     const candidates = bugs
       .map((b) => {
-        const c = r.category === b.category
+        const c = categoryMatches(b, r.category)
         const a = areaMatches(b, r.area)
         const level: MatchLevel = c && a ? 'full' : c || a ? 'half' : 'none'
         return { b, c, a, level }

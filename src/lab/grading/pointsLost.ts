@@ -1,7 +1,7 @@
 // Itemised "where you lost points" for the report card, derived from the same grade result,
 // so the items add up to 100 − score (give or take rounding).
-import type { Ticket } from '../../types'
-import { POINTS } from './grade'
+import type { AnswerBug, Ticket } from '../../types'
+import { acceptedCategories, POINTS } from './grade'
 import type { GradeResult, ReportMatch, Submission } from './grade'
 
 export type LostItem = {
@@ -23,14 +23,14 @@ export function pointsLost(ticket: Ticket, sub: Submission, result: GradeResult)
     const r = sub.reports[i]
     return `Report ${i + 1} ("${r?.title || 'untitled'}")`
   }
-  const bugName = (b: { category: string; area: string }) => `${b.category} · ${b.area}`
+  const bugName = (b: AnswerBug) => `${b.category} · ${b.area}`
 
   /** Why a report only half-matched (or did not match) a bug, naming what was picked vs expected. */
-  const mismatch = (m: ReportMatch, b: { category: string; area: string }) => {
+  const mismatch = (m: ReportMatch, b: AnswerBug) => {
     const r = sub.reports.find((x) => x.id === m.reportId)
     if (!r) return undefined
     const parts: string[] = []
-    if (!m.categoryMatch) parts.push(`category "${r.category || 'none'}" (this bug is "${b.category}")`)
+    if (!m.categoryMatch) parts.push(`category "${r.category || 'none'}" (this bug is "${acceptedCategories(b)}")`)
     if (!m.areaMatch) parts.push(`area "${r.area || 'none'}" (this bug is "${b.area}")`)
     return parts.length ? `You chose ${parts.join(' and ')}.` : undefined
   }

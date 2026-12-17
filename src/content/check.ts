@@ -105,6 +105,10 @@ export function checkContent(): string[] {
       if (b.category !== flag.category) err(`${where} ${b.flagId}: category '${b.category}' differs from the flag's '${flag.category}'`)
       if (b.area !== flag.area) err(`${where} ${b.flagId}: area '${b.area}' differs from the flag's '${flag.area}'`)
       if (!(CATEGORIES as readonly string[]).includes(b.category)) err(`${where} ${b.flagId}: unknown category`)
+      for (const c of b.altCategories ?? []) {
+        if (!(CATEGORIES as readonly string[]).includes(c)) err(`${where} ${b.flagId}: unknown alternative category '${c}'`)
+        if (c === b.category) err(`${where} ${b.flagId}: alternative category '${c}' repeats the main one`)
+      }
       for (const a of [b.area, ...(b.altAreas ?? [])]) if (!areas.includes(a)) err(`${where} ${b.flagId}: area '${a}' is not in the app's area list`)
       if (!b.acceptableSeverities.length || !b.keywords.length) err(`${where} ${b.flagId}: needs severities and keywords`)
     }
