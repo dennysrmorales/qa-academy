@@ -1,7 +1,7 @@
 // The Lab workspace: ticket (left) · staging app (middle) · tools (right).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import type { AppId, Ticket, TicketDraft } from '../types'
+import type { AppId, Attempt, Ticket, TicketDraft } from '../types'
 import { TICKETS_BY_ID } from '../content'
 import { BADGES } from '../content/badges'
 import { APPS } from '../apps/registry'
@@ -16,7 +16,7 @@ import { NetworkPanel } from '../lab/workspace/NetworkPanel'
 import { DbViewer } from '../lab/workspace/DbViewer'
 import { useWorkspace } from '../lab/workspace/workspaceStore'
 import type { ToolTab } from '../lab/workspace/workspaceStore'
-import { ticketLock } from '../store/derive'
+import { bestTicket, ticketLock } from '../store/derive'
 import { useProgress } from '../store/progress'
 import { Button, EmptyState } from '../components/ui'
 import { toast } from '../components/Toasts'
@@ -48,15 +48,24 @@ export function TicketWorkspace() {
   return <Workspace key={ticket.id} ticket={ticket} />
 }
 
+/** A submitted attempt in the shape the workspace panels read. */
+function attemptAsDraft(a: Attempt): TicketDraft {
+  return { ticketId: a.ticketId, startedAt: a.timestamp, verdict: a.verdict, reports: a.reports, criteria: a.criteria ?? {}, hintsUsed: a.hintsUsed, revisedFrom: a.revisedFrom }
+}
+
 function Workspace({ ticket }: { ticket: Ticket }) {
   const draft = useProgress((s) => s.drafts[ticket.id])
   const startTicket = useProgress((s) => s.startTicket)
-  const attemptNo = useProgress((s) => s.ticketAttempts[ticket.id]?.length ?? 0)
+  const attempts = useProgress((s) => s.ticketAttempts[ticket.id])
+  const attemptNo = attempts?.length ?? 0
 
-  // Start (or resume) the draft once, on entry. Not on every change: submitting deletes the draft
-  // just before we navigate away, and that must not create a fresh one.
+  // On entry, start a draft only for a ticket that has never been submitted. A finished ticket opens
+  // read-only (view mode) and only gets a new draft when the user chooses Revise or Retake.
+  // Runs once, not on every change: submitting deletes the draft just before we navigate away,
+  // and that must not create a fresh one.
   useEffect(() => {
-    startTicket(ticket.id)
+    const s = useProgress.getState()
+    if (!s.drafts[ticket.id] && !(s.ticketAttempts[ticket.id]?.length ?? 0)) startTicket(ticket.id)
   }, [startTicket, ticket.id])
 
   const { runtime, error } = useCreateRuntime({ key: `${ticket.id}:${attemptNo}`, snapshot: ticket.snapshot, flags: ticket.bugFlags })
@@ -66,10 +75,12 @@ function Workspace({ ticket }: { ticket: Ticket }) {
   }, [ticket.id])
 
   if (error) return <EmptyState>The practice app failed to start: {error}</EmptyState>
-  if (!draft || !runtime) return <p className="p-8 text-center text-slate-500">Starting the staging environment…</p>
+  const viewing = !draft && attemptNo > 0
+  const shown = draft ?? (viewing ? attemptAsDraft(attempts![attemptNo - 1]) : undefined)
+  if (!shown || !runtime) return <p className="p-8 text-center text-slate-500">Starting the staging environment…</p>
   return (
     <LabProvider runtime={runtime}>
-      <WorkspaceLayout ticket={ticket} draft={draft} attemptNo={attemptNo} />
+      <WorkspaceLayout ticket={ticket} draft={shown} attemptNo={attemptNo} readOnly={viewing} />
     </LabProvider>
   )
 }
@@ -108,7 +119,7 @@ function Divider({ label, handle }: { label: string; handle: ReturnType<typeof u
   )
 }
 
-function WorkspaceLayout({ ticket, draft, attemptNo }: { ticket: Ticket; draft: TicketDraft; attemptNo: number }) {
+function WorkspaceLayout({ ticket, draft, attemptNo, readOnly }: { ticket: Ticket; draft: TicketDraft; attemptNo: number; readOnly: boolean }) {
   const left = useResizable(340, 240, 560, 1)
   const right = useResizable(400, 300, 640, -1)
   const [submitOpen, setSubmitOpen] = useState(false)
@@ -122,33 +133,125 @@ function WorkspaceLayout({ ticket, draft, attemptNo }: { ticket: Ticket; draft: 
         </Link>
         <span className="font-mono text-sm font-semibold text-slate-800">{ticket.id}</span>
         <span className="hidden truncate text-sm text-slate-600 md:inline">{ticket.title}</span>
-        <div className="ml-auto flex items-center gap-3">
-          {ticket.timeLimitMin && <Timer ticket={ticket} draft={draft} onExpire={() => submit(true)} />}
-          <ResetButton />
-          <Button onClick={() => setSubmitOpen(true)}>Submit</Button>
-        </div>
+        {readOnly ? (
+          <ViewModeActions ticket={ticket} attemptNo={attemptNo} />
+        ) : (
+          <div className="ml-auto flex items-center gap-3">
+            {draft.revisedFrom && <span className="text-xs text-slate-500">Revising attempt {draft.revisedFrom}</span>}
+            {ticket.timeLimitMin && <Timer ticket={ticket} draft={draft} onExpire={() => submit(true)} />}
+            {attemptNo > 0 && <DiscardButton ticket={ticket} />}
+            <ResetButton />
+            <Button onClick={() => setSubmitOpen(true)}>Submit</Button>
+          </div>
+        )}
       </div>
+      {readOnly && <ViewModeBanner ticket={ticket} draft={draft} attemptNo={attemptNo} />}
       <div className="flex min-h-0 flex-1 flex-col gap-0 bg-slate-50 lg:flex-row">
         <aside
           aria-label="Ticket"
           className="max-h-80 shrink-0 overflow-auto border-b border-slate-200 bg-white lg:max-h-none lg:w-[var(--w)] lg:border-r lg:border-b-0"
           style={{ ['--w' as string]: `${left.size}px` }}
         >
-          <TicketPanel ticket={ticket} draft={draft} />
+          <TicketPanel ticket={ticket} draft={draft} readOnly={readOnly} />
         </aside>
         <Divider label="Resize ticket panel" handle={left.handle} />
         <main aria-label="Staging app" className="flex min-h-[28rem] min-w-0 flex-1 flex-col p-2">
-          <AppArea ticket={ticket} />
+          <AppArea ticket={ticket} readOnly={readOnly} />
         </main>
         <Divider label="Resize tools panel" handle={right.handle} />
         <aside aria-label="QA tools" className="flex min-h-96 shrink-0 flex-col border-t border-slate-200 bg-white lg:border-t-0 lg:border-l">
           <div className="flex h-full flex-col lg:w-[var(--w)]" style={{ ['--w' as string]: `${right.size}px` }}>
-            <ToolsPanel ticket={ticket} draft={draft} />
+            <ToolsPanel ticket={ticket} draft={draft} readOnly={readOnly} />
           </div>
         </aside>
       </div>
-      {submitOpen && <SubmitDialog ticket={ticket} draft={draft} onCancel={() => setSubmitOpen(false)} onSubmit={() => submit(false)} />}
+      {submitOpen && !readOnly && <SubmitDialog ticket={ticket} draft={draft} onCancel={() => setSubmitOpen(false)} onSubmit={() => submit(false)} />}
     </div>
+  )
+}
+
+/** Header buttons for a finished ticket opened read-only. */
+function ViewModeActions({ ticket, attemptNo }: { ticket: Ticket; attemptNo: number }) {
+  const startTicket = useProgress((s) => s.startTicket)
+  const rt = useRuntime()
+  // Start from the app's starting data, whatever was left in it.
+  const begin = async (revise?: number) => {
+    await rt.reset()
+    window.dispatchEvent(new Event('qa-lab-reset'))
+    startTicket(ticket.id, revise)
+  }
+  return (
+    <div className="ml-auto flex flex-wrap items-center gap-2">
+      <Link
+        to={`/lab/${ticket.id}/report/${attemptNo}`}
+        className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50"
+      >
+        See results
+      </Link>
+      <Button size="sm" variant="secondary" onClick={() => begin(attemptNo)} title="Start a new attempt with your last answers filled in, to fix and resubmit.">
+        ✎ Revise
+      </Button>
+      <Button size="sm" onClick={() => begin()} title="Start a new attempt from a blank slate.">
+        ↺ Retake
+      </Button>
+    </div>
+  )
+}
+
+function ViewModeBanner({ ticket, draft, attemptNo }: { ticket: Ticket; draft: TicketDraft; attemptNo: number }) {
+  const p = useProgress()
+  const last = p.ticketAttempts[ticket.id]?.[attemptNo - 1]
+  const best = bestTicket(p, ticket.id)
+  return (
+    <div role="status" className="border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-900">
+      <p>
+        <strong>🔒 Viewing your submitted attempt {attemptNo}</strong>
+        {last && (
+          <>
+            {' '}
+            · Score {last.score}
+            {best !== null && best !== last.score && <> · Best {best}</>}
+          </>
+        )}
+        {draft.revisedFrom && <> · revised from attempt {draft.revisedFrom}</>}. Everything is locked. Nothing changes unless you choose Revise or Retake.
+      </p>
+      <p className="mt-0.5 text-xs text-emerald-800">
+        <strong>Revise</strong> starts a new attempt with these answers filled in. <strong>Retake</strong> starts from a blank slate, the real test of whether you can do it from
+        scratch. Your best score is kept either way.
+      </p>
+    </div>
+  )
+}
+
+/** Throw away an in-progress retake or revision; the ticket goes back to Done. */
+function DiscardButton({ ticket }: { ticket: Ticket }) {
+  const discardDraft = useProgress((s) => s.discardDraft)
+  const rt = useRuntime()
+  const [confirming, setConfirming] = useState(false)
+  if (confirming)
+    return (
+      <span className="flex items-center gap-2 text-xs">
+        Discard this attempt?
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={async () => {
+            await rt.reset()
+            window.dispatchEvent(new Event('qa-lab-reset'))
+            discardDraft(ticket.id)
+          }}
+        >
+          Discard
+        </Button>
+        <button type="button" className="underline" onClick={() => setConfirming(false)}>
+          Cancel
+        </button>
+      </span>
+    )
+  return (
+    <Button size="sm" variant="secondary" onClick={() => setConfirming(true)} title="Throw this attempt away. The ticket goes back to Done with your earlier results.">
+      ✕ Discard attempt
+    </Button>
   )
 }
 
@@ -195,14 +298,22 @@ function useGeneration() {
   return gen
 }
 
-function AppArea({ ticket }: { ticket: Ticket }) {
+function AppArea({ ticket, readOnly }: { ticket: Ticket; readOnly: boolean }) {
   const gen = useGeneration()
   type Tab = AppId | 'console'
   const tabs: Tab[] = ticket.type === 'api' ? ['console', ...ticket.appIds] : [...ticket.appIds, 'console']
   const [tab, setTab] = useState<Tab>(tabs[0])
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div role="tablist" aria-label="Apps" className="mb-1.5 flex gap-1">
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {readOnly && (
+        <div className="absolute inset-0 z-10 grid place-items-center rounded-xl bg-slate-900/5">
+          <p className="rounded-lg bg-white px-4 py-3 text-center text-sm text-slate-700 shadow ring-1 ring-slate-200">
+            🔒 The app is locked while you view a finished ticket.
+            <span className="block text-xs text-slate-500">Choose Revise or Retake to test again.</span>
+          </p>
+        </div>
+      )}
+      <div role="tablist" aria-label="Apps" className="mb-1.5 flex gap-1" inert={readOnly}>
         {tabs.map((t) => (
           <button
             key={t}
@@ -225,25 +336,30 @@ function AppArea({ ticket }: { ticket: Ticket }) {
       </div>
       {/* Keep every app mounted so switching tabs doesn't lose its history. */}
       {ticket.appIds.map((a) => (
-        <div key={`${a}:${gen}`} className={`relative min-h-0 flex-1 ${tab === a ? 'flex flex-col' : 'hidden'}`}>
+        <div key={`${a}:${gen}`} className={`relative min-h-0 flex-1 ${tab === a ? 'flex flex-col' : 'hidden'}`} inert={readOnly}>
           <BrowserFrame appId={a} initialPath={APPS[a].startPath} render={APPS[a].render} />
         </div>
       ))}
-      <div className={`min-h-0 flex-1 overflow-auto rounded-xl border border-slate-300 bg-white p-3 ${tab === 'console' ? 'block' : 'hidden'}`}>
+      <div className={`min-h-0 flex-1 overflow-auto rounded-xl border border-slate-300 bg-white p-3 ${tab === 'console' ? 'block' : 'hidden'}`} inert={readOnly}>
         <ApiConsole appIds={ticket.appIds} />
       </div>
     </div>
   )
 }
 
-function ToolsPanel({ ticket, draft }: { ticket: Ticket; draft: TicketDraft }) {
+function ToolsPanel({ ticket, draft, readOnly }: { ticket: Ticket; draft: TicketDraft; readOnly: boolean }) {
   const tab = useWorkspace((s) => s.toolTab)
   const setTab = useWorkspace((s) => s.setToolTab)
   const tabs: { id: ToolTab; label: string }[] = [
     { id: 'report', label: ticket.type === 'exploratory' ? 'Bug reports' : 'Verdict & reports' },
     ...(ticket.type === 'feature' ? [{ id: 'checklist' as const, label: 'Checklist' }] : []),
-    { id: 'network', label: 'Network' },
-    { id: 'db', label: 'Database' },
+    // Live tools have nothing to show for a finished ticket (and are locked), so view mode hides them.
+    ...(readOnly
+      ? []
+      : [
+          { id: 'network' as const, label: 'Network' },
+          { id: 'db' as const, label: 'Database' },
+        ]),
   ]
   return (
     <>
@@ -262,10 +378,10 @@ function ToolsPanel({ ticket, draft }: { ticket: Ticket; draft: TicketDraft }) {
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        {tab === 'report' && <ReportsTab ticket={ticket} draft={draft} />}
-        {tab === 'checklist' && <Checklist ticket={ticket} draft={draft} />}
-        {tab === 'network' && <NetworkPanel />}
-        {tab === 'db' && <DbViewer appIds={ticket.appIds} />}
+        {(tab === 'report' || (readOnly && tab !== 'checklist')) && <ReportsTab ticket={ticket} draft={draft} readOnly={readOnly} />}
+        {tab === 'checklist' && <Checklist ticket={ticket} draft={draft} readOnly={readOnly} />}
+        {!readOnly && tab === 'network' && <NetworkPanel />}
+        {!readOnly && tab === 'db' && <DbViewer appIds={ticket.appIds} />}
       </div>
     </>
   )
@@ -315,7 +431,15 @@ function useSubmit(ticket: Ticket, attemptNo: number) {
       const reports = exploratory || draft.verdict === 'fail' ? draft.reports : []
       const sub = { verdict: exploratory ? null : draft.verdict, reports, criteria: draft.criteria, hintsUsed: draft.hintsUsed }
       const result = grade(ticket, sub)
-      const { newBadges } = submitAttempt({ ticketId: ticket.id, ...sub, score: result.score, breakdown: result.breakdown, timestamp: new Date().toISOString(), timedOut })
+      const { newBadges } = submitAttempt({
+        ticketId: ticket.id,
+        ...sub,
+        score: result.score,
+        breakdown: result.breakdown,
+        timestamp: new Date().toISOString(),
+        timedOut,
+        ...(draft.revisedFrom ? { revisedFrom: draft.revisedFrom } : {}),
+      })
       for (const id of newBadges) {
         const b = BADGES.find((x) => x.id === id)
         if (b) toast({ icon: b.icon, title: `Badge earned: ${b.name}`, body: b.description })

@@ -8,13 +8,13 @@ import { Button, Markdown, Pill } from '../../components/ui'
 
 const PRIORITY_COLOR = { P1: 'red', P2: 'amber', P3: 'slate', P4: 'slate' } as const
 
-export function TicketPanel({ ticket, draft }: { ticket: Ticket; draft: TicketDraft }) {
+export function TicketPanel({ ticket, draft, readOnly = false }: { ticket: Ticket; draft: TicketDraft; readOnly?: boolean }) {
   return (
     <div className="space-y-4 p-4 text-sm">
       <div>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-mono text-xs font-semibold text-slate-500">{ticket.id}</span>
-          <Pill color="blue">In Progress</Pill>
+          {readOnly ? <Pill color="green">Done</Pill> : <Pill color="blue">In Progress</Pill>}
           <Pill color={PRIORITY_COLOR[ticket.priority]}>{ticket.priority}</Pill>
           <Pill className="capitalize">{ticket.tier}</Pill>
         </div>
@@ -81,7 +81,7 @@ export function TicketPanel({ ticket, draft }: { ticket: Ticket; draft: TicketDr
       )}
 
       <WhatToSubmit ticket={ticket} />
-      <Hints ticket={ticket} draft={draft} />
+      <Hints ticket={ticket} draft={draft} readOnly={readOnly} />
     </div>
   )
 }
@@ -101,7 +101,7 @@ function WhatToSubmit({ ticket }: { ticket: Ticket }) {
   )
 }
 
-function Hints({ ticket, draft }: { ticket: Ticket; draft: TicketDraft }) {
+function Hints({ ticket, draft, readOnly }: { ticket: Ticket; draft: TicketDraft; readOnly: boolean }) {
   const settings = useProgress((s) => s.settings)
   const updateDraft = useProgress((s) => s.updateDraft)
   const [confirming, setConfirming] = useState(false)
@@ -126,7 +126,8 @@ function Hints({ ticket, draft }: { ticket: Ticket; draft: TicketDraft }) {
           </li>
         ))}
       </ol>
-      {used < ticket.hints.length &&
+      {!readOnly &&
+        used < ticket.hints.length &&
         (confirming ? (
           <div className="mt-2 flex items-center gap-2 text-xs">
             <span>Use a hint? It costs 5 points.</span>

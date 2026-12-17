@@ -33,7 +33,7 @@ const newReport = (ticket: Ticket): BugReport => ({
   ...(ticket ? {} : {}),
 })
 
-export function ReportsTab({ ticket, draft }: { ticket: Ticket; draft: TicketDraft }) {
+export function ReportsTab({ ticket, draft, readOnly = false }: { ticket: Ticket; draft: TicketDraft; readOnly?: boolean }) {
   const updateDraft = useProgress((s) => s.updateDraft)
   const pending = useWorkspace((s) => s.pendingEvidence)
   const takeEvidence = useWorkspace((s) => s.takeEvidence)
@@ -55,6 +55,8 @@ export function ReportsTab({ ticket, draft }: { ticket: Ticket; draft: TicketDra
     setEditing(null)
   }
   const deleteReport = (id: string) => updateDraft(ticket.id, { reports: draft.reports.filter((x) => x.id !== id) })
+
+  if (readOnly) return <SubmittedAnswers ticket={ticket} draft={draft} />
 
   if (editing) {
     return <BugReportForm ticket={ticket} initial={editing} onSave={saveReport} onCancel={() => setEditing(null)} />
@@ -119,6 +121,57 @@ export function ReportsTab({ ticket, draft }: { ticket: Ticket; draft: TicketDra
             </li>
           ))}
         </ul>
+      </section>
+    </div>
+  )
+}
+
+/** The submitted verdict and reports, shown read-only when looking at a finished ticket. */
+function SubmittedAnswers({ ticket, draft }: { ticket: Ticket; draft: TicketDraft }) {
+  const exploratory = ticket.type === 'exploratory'
+  const verdict = verdictOptions(ticket).find((v) => v.value === draft.verdict)
+  return (
+    <div className="space-y-4 p-3 text-sm">
+      {!exploratory && (
+        <section>
+          <h3 className="mb-2 font-semibold text-slate-900">1. Your verdict</h3>
+          <p className="rounded-lg border border-brand-500 bg-brand-50 p-2 font-medium text-slate-900">{verdict?.label ?? 'No verdict'}</p>
+        </section>
+      )}
+      <section>
+        <h3 className="mb-2 font-semibold text-slate-900">{exploratory ? 'Bug reports' : '2. Bug reports'}</h3>
+        {draft.reports.length === 0 && <p className="text-xs text-slate-500">No bug reports were submitted.</p>}
+        <ol className="space-y-2">
+          {draft.reports.map((r, i) => (
+            <li key={r.id} className="rounded-lg border border-slate-200 bg-white p-2.5">
+              <p className="font-medium text-slate-900">
+                {i + 1}. {r.title || <span className="text-slate-400 italic">Untitled report</span>}
+              </p>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {r.category && <Pill>{r.category}</Pill>}
+                {r.area && <Pill color="blue">{r.area}</Pill>}
+                {r.severity && <Pill color="amber">{r.severity}</Pill>}
+                {r.priority && <Pill>{r.priority}</Pill>}
+              </div>
+              {r.steps.length > 0 && (
+                <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-xs text-slate-700">
+                  {r.steps.map((step, j) => (
+                    <li key={j}>{step}</li>
+                  ))}
+                </ol>
+              )}
+              {(r.expected || r.actual) && (
+                <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs">
+                  <dt className="text-slate-500">Expected</dt>
+                  <dd className="text-slate-800">{r.expected || '—'}</dd>
+                  <dt className="text-slate-500">Actual</dt>
+                  <dd className="text-slate-800">{r.actual || '—'}</dd>
+                </dl>
+              )}
+              {r.evidence && <p className="mt-2 truncate rounded bg-violet-50 px-2 py-1 font-mono text-xs text-violet-900">📎 {r.evidence.summary}</p>}
+            </li>
+          ))}
+        </ol>
       </section>
     </div>
   )
