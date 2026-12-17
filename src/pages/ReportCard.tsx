@@ -1,9 +1,12 @@
 // Feedback after submitting a ticket. The grade is recomputed from the stored attempt (grading is deterministic).
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import type { AnswerBug, BugReport, Ticket } from '../types'
+import type { AnswerBug, Attempt, BugReport, Ticket } from '../types'
+import { formatDateTime } from '../lab/clock'
 import { LESSONS_BY_ID, TICKETS_BY_ID } from '../content'
 import { grade, POINTS } from '../lab/grading/grade'
 import type { GradeResult, ReportMatch } from '../lab/grading/grade'
+import { pointsLost } from '../lab/grading/pointsLost'
+import type { LostItem } from '../lab/grading/pointsLost'
 import { verdictOptions } from '../lab/workspace/ReportsTab'
 import { bestTicket } from '../store/derive'
 import { useProgress } from '../store/progress'
@@ -18,6 +21,7 @@ export function ReportCardPage() {
   const p = useProgress()
   const navigate = useNavigate()
   const startTicket = useProgress((s) => s.startTicket)
+  const hasDraft = useProgress((s) => !!s.drafts[ticketId])
   const n = Number(attempt)
   const a = attempts?.[n - 1]
   if (!ticket || !a) return <Navigate to="/lab" replace />
@@ -26,8 +30,10 @@ export function ReportCardPage() {
   const best = bestTicket(p, ticket.id) ?? a.score
   const first = attempts[0].score
   const lesson = LESSONS_BY_ID[ticket.answerKey.lessonLink]
-  const retry = () => {
-    startTicket(ticket.id)
+  // Revise copies this attempt's answers into a new attempt; Retake starts blank. An attempt already
+  // in progress is resumed instead, never overwritten.
+  const begin = (revise?: number) => {
+    if (!hasDraft) startTicket(ticket.id, revise)
     navigate(`/lab/${ticket.id}`)
   }
 
@@ -49,19 +55,35 @@ export function ReportCardPage() {
           <p className="mt-1 text-sm text-slate-600">
             First attempt <strong>{first}</strong> · Best <strong>{best}</strong>
             {a.timedOut && <Pill color="amber" className="ml-2">⏱ Submitted when time ran out</Pill>}
+            {a.revisedFrom && <Pill className="ml-2">✎ Revised from attempt {a.revisedFrom}</Pill>}
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={retry}>
-            ↺ Retry ticket
-          </Button>
+          {hasDraft ? (
+            <Button variant="secondary" onClick={() => begin()}>
+              Continue attempt in progress
+            </Button>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={() => begin(n)} title="Start a new attempt with these answers filled in, to fix and resubmit.">
+                ✎ Revise
+              </Button>
+              <Button variant="secondary" onClick={() => begin()} title="Start a new attempt from a blank slate.">
+                ↺ Retake
+              </Button>
+            </>
+          )}
           <Link to="/lab" className="inline-flex items-center rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">
             Next ticket
           </Link>
         </div>
       </Card>
 
+      {attempts.length > 1 && <AttemptHistory ticketId={ticket.id} attempts={attempts} current={n} best={best} />}
+
       <Breakdown ticket={ticket} result={result} />
+
+      <PointsLost items={pointsLost(ticket, a, result)} score={a.score} />
 
       {ticket.type !== 'exploratory' && <VerdictSection ticket={ticket} verdict={a.verdict} correct={result.verdictCorrect} />}
 
@@ -141,6 +163,83 @@ function Breakdown({ ticket, result }: { ticket: Ticket; result: GradeResult }) 
             </span>
           </div>
         ))}
+      </Card>
+    </section>
+  )
+}
+
+/** Every submitted attempt, newest first, each linking to its own report card. */
+function AttemptHistory({ ticketId, attempts, current, best }: { ticketId: string; attempts: Attempt[]; current: number; best: number }) {
+  const rows = attempts.map((a, i) => ({ a, n: i + 1 })).reverse()
+  return (
+    <section>
+      <SectionTitle>All attempts</SectionTitle>
+      <Card className="divide-y divide-slate-100">
+        {rows.map(({ a, n }) => {
+          const here = n === current
+          const inner = (
+            <>
+              <span className="w-24 font-medium text-slate-800">Attempt {n}</span>
+              <span className={`w-12 text-right font-semibold tabular-nums ${scoreColor(a.score)}`}>{a.score}</span>
+              <span className="flex flex-1 flex-wrap items-center gap-1.5">
+                {a.score === best && <Pill color="green">Best</Pill>}
+                {a.revisedFrom && <Pill>✎ Revised from attempt {a.revisedFrom}</Pill>}
+                {a.timedOut && <Pill color="amber">⏱ Time ran out</Pill>}
+              </span>
+              <span className="text-xs text-slate-500">{formatDateTime(a.timestamp)}</span>
+              <span className="w-16 text-right text-xs">{here ? <span className="text-slate-500">Viewing</span> : <span className="text-brand-700">View →</span>}</span>
+            </>
+          )
+          return here ? (
+            <div key={n} aria-current="page" className="flex items-center gap-3 bg-brand-50 px-5 py-2.5 text-sm">
+              {inner}
+            </div>
+          ) : (
+            <Link key={n} to={`/lab/${ticketId}/report/${n}`} className="flex items-center gap-3 px-5 py-2.5 text-sm hover:bg-slate-50">
+              {inner}
+            </Link>
+          )
+        })}
+      </Card>
+      <p className="mt-1.5 text-xs text-slate-500">Open any attempt to see its answers and feedback. Revise on an older attempt starts from that attempt's answers.</p>
+    </section>
+  )
+}
+
+const fmtPts = (x: number) => String(Math.round(Math.abs(x) * 10) / 10)
+
+/** Every deduction, largest first, so you can see exactly where the missing points went. */
+function PointsLost({ items, score }: { items: LostItem[]; score: number }) {
+  const sorted = [...items].sort((x, y) => y.points - x.points)
+  return (
+    <section>
+      <SectionTitle>Where you lost points</SectionTitle>
+      <Card className="p-5 text-sm">
+        {sorted.length === 0 ? (
+          <p className="text-emerald-700">✓ Nothing. You didn't lose any points.</p>
+        ) : (
+          <>
+            <ul className="divide-y divide-slate-100">
+              {sorted.map((it, i) => (
+                <li key={i} className="flex gap-3 py-2">
+                  <span className={`w-14 shrink-0 text-right font-semibold tabular-nums ${it.points < 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                    {it.points < 0 ? '+' : '−'}
+                    {fmtPts(it.points)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="text-slate-800">{it.label}</span>
+                    <span className="ml-2 text-xs text-slate-400">{it.part}</span>
+                    {it.detail && <span className="mt-0.5 block text-xs text-slate-500">{it.detail}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 border-t border-slate-200 pt-2 text-right text-xs text-slate-500">
+              100 − {100 - score} = <strong className="text-slate-800">{score}</strong>
+              {Math.abs(items.reduce((t, i) => t + i.points, 0) - (100 - score)) >= 0.5 && ' (individual items are rounded)'}
+            </p>
+          </>
+        )}
       </Card>
     </section>
   )

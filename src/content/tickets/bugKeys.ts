@@ -15,7 +15,8 @@ export const BUG_KEYS: Record<string, AnswerBug> = {
     flagId: 'SL2',
     category: 'Validation',
     area: 'Cart quantity',
-    acceptableSeverities: ['Major', 'Minor'],
+    // Critical too: negative lines are subtracted from the rest of the cart, so anyone can get items cheap or free.
+    acceptableSeverities: ['Critical', 'Major', 'Minor'],
     keywords: ['quantity', 'zero', ' 0', 'negative', '-1', 'minus', 'below 1'],
     explanation: 'The quantity check lost its lower bound: the − button goes to 0 and below, and the API accepts 0 and negative quantities, producing $0 or negative line totals.',
     howToFind: 'Boundary value analysis on the quantity: try 1, 0 and -1, both with the − button and by typing. Watch the line total and the PATCH response status.',

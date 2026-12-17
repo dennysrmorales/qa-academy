@@ -4,6 +4,8 @@ import { persist } from 'zustand/middleware'
 import type { Attempt, Progress, Settings, TicketDraft } from '../types'
 import { dateOnly } from '../lab/clock'
 import { computeXp, earnedBadges } from './derive'
+import { TICKETS_BY_ID } from '../content'
+import { grade } from '../lab/grading/grade'
 
 export const STORAGE_KEY = 'qa-academy-progress'
 export const EXPORT_VERSION = 1
@@ -28,7 +30,8 @@ type Actions = {
   recordQuiz(moduleId: string, score: number): void
   completeSqlChallenge(id: string): void
   completeWidget(id: string): void
-  startTicket(ticketId: string): TicketDraft
+  /** Start a blank attempt, or with `revise` (a 1-based attempt number) one pre-filled from that attempt. Resumes an existing draft. */
+  startTicket(ticketId: string, revise?: number): TicketDraft
   updateDraft(ticketId: string, patch: Partial<TicketDraft>): void
   discardDraft(ticketId: string): void
   submitAttempt(attempt: Attempt): { newBadges: string[] }
@@ -37,6 +40,8 @@ type Actions = {
   exportJson(): string
   importJson(json: string): string | null
   resetAll(): void
+  /** Bring saved scores up to date with the current answer keys. Runs after loading saved progress. */
+  regradeAttempts(): void
 }
 
 export type Store = Progress & Actions
@@ -46,6 +51,27 @@ function settle(p: Progress): Progress {
   const badges = [...new Set([...p.badges, ...earnedBadges(p)])]
   const withBadges = { ...p, badges }
   return { ...withBadges, xp: computeXp(withBadges) }
+}
+
+/**
+ * Re-grade saved attempts against the current answer keys (grading is deterministic, so the stored
+ * answers are enough). Only raises scores: when an answer key is corrected to accept more, earlier
+ * attempts get the credit, but nobody loses points they already earned. Returns `p` itself if nothing changed.
+ */
+export function regradeAttempts(p: Progress): Progress {
+  let changed = false
+  const ticketAttempts: Progress['ticketAttempts'] = {}
+  for (const [id, list] of Object.entries(p.ticketAttempts)) {
+    const ticket = TICKETS_BY_ID[id]
+    ticketAttempts[id] = list.map((a) => {
+      if (!ticket) return a
+      const g = grade(ticket, a)
+      if (g.score <= a.score) return a
+      changed = true
+      return { ...a, score: g.score, breakdown: g.breakdown }
+    })
+  }
+  return changed ? { ...p, ticketAttempts } : p
 }
 
 function streak(p: Progress, now = new Date()): Pick<Progress, 'streakDays' | 'lastActiveDate'> {
@@ -86,10 +112,23 @@ export const useProgress = create<Store>()(
         completeSqlChallenge: (id) =>
           update((p) => (p.sqlChallengesDone.includes(id) ? p : { ...p, sqlChallengesDone: [...p.sqlChallengesDone, id] })),
         completeWidget: (id) => update((p) => (p.widgetsDone.includes(id) ? p : { ...p, widgetsDone: [...p.widgetsDone, id] })),
-        startTicket: (ticketId) => {
+        startTicket: (ticketId, revise) => {
           const existing = get().drafts[ticketId]
           if (existing) return existing
-          const draft: TicketDraft = { ticketId, startedAt: new Date().toISOString(), verdict: null, reports: [], criteria: {}, hintsUsed: 0 }
+          const startedAt = new Date().toISOString()
+          const from = revise ? get().ticketAttempts[ticketId]?.[revise - 1] : undefined
+          const draft: TicketDraft = from
+            ? {
+                ticketId,
+                startedAt,
+                verdict: from.verdict,
+                reports: from.reports.map((r) => ({ ...r, steps: [...r.steps] })),
+                criteria: { ...(from.criteria ?? {}) },
+                // Hints already paid for stay paid for.
+                hintsUsed: from.hintsUsed,
+                revisedFrom: revise,
+              }
+            : { ticketId, startedAt, verdict: null, reports: [], criteria: {}, hintsUsed: 0 }
           update((p) => ({ ...p, drafts: { ...p.drafts, [ticketId]: draft } }))
           return draft
         },
@@ -133,16 +172,22 @@ export const useProgress = create<Store>()(
             return 'The progress file is missing required fields.'
           }
           const merged: Progress = { ...emptyProgress(), ...p, settings: { ...emptyProgress().settings, ...(p.settings ?? {}) } }
-          set(settle(merged))
+          set(settle(regradeAttempts(merged)))
           return null
         },
         resetAll: () => set({ ...emptyProgress() }),
+        regradeAttempts: () => {
+          const p = pickProgress(get())
+          const r = regradeAttempts(p)
+          if (r !== p) set(settle(r))
+        },
       }
     },
     {
       name: STORAGE_KEY,
       version: 1,
       partialize: (s) => pickProgress(s as Store),
+      onRehydrateStorage: () => (state) => state?.regradeAttempts(),
     },
   ),
 )

@@ -7,14 +7,15 @@ const MARKS: { value: CriterionMark; label: string; on: string }[] = [
   { value: 'untested', label: 'Not tested', on: 'bg-slate-600 text-white border-slate-600' },
 ]
 
-export function Checklist({ ticket, draft }: { ticket: Ticket; draft: TicketDraft }) {
+export function Checklist({ ticket, draft, readOnly = false }: { ticket: Ticket; draft: TicketDraft; readOnly?: boolean }) {
   const updateDraft = useProgress((s) => s.updateDraft)
   const criteria = ticket.acceptanceCriteria ?? []
   const marked = criteria.filter((_, i) => (draft.criteria[String(i)] ?? 'untested') !== 'untested').length
   return (
     <div className="space-y-3 p-3 text-sm">
       <p className="text-xs text-slate-600">
-        Test each acceptance criterion and mark it. {marked}/{criteria.length} marked. Each unmarked or wrongly marked criterion costs 5 points.
+        {readOnly ? 'How you marked each acceptance criterion.' : 'Test each acceptance criterion and mark it.'} {marked}/{criteria.length} marked. Each unmarked or wrongly
+        marked criterion costs 5 points.
       </p>
       <ol className="space-y-2">
         {criteria.map((c, i) => {
@@ -31,8 +32,9 @@ export function Checklist({ ticket, draft }: { ticket: Ticket; draft: TicketDraf
                     type="button"
                     role="radio"
                     aria-checked={mark === m.value}
+                    disabled={readOnly}
                     onClick={() => updateDraft(ticket.id, { criteria: { ...draft.criteria, [String(i)]: m.value } })}
-                    className={`rounded-md border px-2.5 py-0.5 text-xs ${mark === m.value ? m.on : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}
+                    className={`rounded-md border px-2.5 py-0.5 text-xs ${mark === m.value ? m.on : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'} disabled:cursor-default ${readOnly && mark !== m.value ? 'opacity-50' : ''}`}
                   >
                     {m.label}
                   </button>

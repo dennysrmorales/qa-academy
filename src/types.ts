@@ -208,6 +208,8 @@ export type Attempt = {
   breakdown: GradeBreakdown
   timestamp: string
   timedOut?: boolean
+  /** Set when this attempt was a revision: the 1-based number of the attempt it started from. */
+  revisedFrom?: number
 }
 
 export type TicketDraft = {
@@ -217,6 +219,8 @@ export type TicketDraft = {
   reports: BugReport[]
   criteria: Record<string, CriterionMark>
   hintsUsed: number
+  /** Set when the draft is a revision: the 1-based number of the attempt it was copied from. */
+  revisedFrom?: number
 }
 
 export type Settings = {
