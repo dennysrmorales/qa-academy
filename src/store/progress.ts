@@ -42,6 +42,13 @@ type Actions = {
   resetAll(): void
   /** Bring saved scores up to date with the current answer keys. Runs after loading saved progress. */
   regradeAttempts(): void
+  /** Replace all progress with a copy from elsewhere (the server), filling in any missing fields. */
+  replaceProgress(p: Partial<Progress>): void
+}
+
+/** Fill in anything missing from a saved or imported progress object. */
+function complete(p: Partial<Progress>): Progress {
+  return { ...emptyProgress(), ...p, settings: { ...emptyProgress().settings, ...(p.settings ?? {}) } }
 }
 
 export type Store = Progress & Actions
@@ -171,11 +178,11 @@ export const useProgress = create<Store>()(
           if (!Array.isArray(p.lessonsDone) || typeof p.quizAttempts !== 'object' || typeof p.ticketAttempts !== 'object') {
             return 'The progress file is missing required fields.'
           }
-          const merged: Progress = { ...emptyProgress(), ...p, settings: { ...emptyProgress().settings, ...(p.settings ?? {}) } }
-          set(settle(regradeAttempts(merged)))
+          set(settle(regradeAttempts(complete(p))))
           return null
         },
         resetAll: () => set({ ...emptyProgress() }),
+        replaceProgress: (p) => set(settle(regradeAttempts(complete(p)))),
         regradeAttempts: () => {
           const p = pickProgress(get())
           const r = regradeAttempts(p)
