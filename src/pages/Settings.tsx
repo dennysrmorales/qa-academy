@@ -86,6 +86,7 @@ export function SettingsPage() {
         <h2 className="font-semibold text-slate-900">Move your progress</h2>
         <p className="text-sm text-slate-600">
           Export your progress as a file to back it up or move it to another computer, then import it there. Importing replaces your progress here and on the server.
+          Screenshots aren't in the export file: they stay in the data/evidence folder on this computer, so back up the whole data folder to keep them.
         </p>
         <div className="flex flex-wrap gap-3">
           <Button onClick={download}>Export progress</Button>

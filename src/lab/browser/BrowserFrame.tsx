@@ -85,11 +85,14 @@ export function BrowserFrame({
   initialPath = '/',
   render,
   height = 'h-full',
+  toolbarEnd,
 }: {
   appId: AppId
   initialPath?: string
   render: () => ReactNode
   height?: string
+  /** Extra controls at the right of the address bar (left out of screenshots). */
+  toolbarEnd?: ReactNode
 }) {
   const [s, dispatch] = useReducer(reducer, { entries: [{ path: initialPath, state: {} }], index: 0, navType: 'initial', reloads: 0 })
   const entry = s.entries[s.index]
@@ -128,7 +131,8 @@ export function BrowserFrame({
   const navBtn = 'grid h-7 w-7 place-items-center rounded-full text-slate-600 hover:bg-slate-200 disabled:text-slate-300 disabled:hover:bg-transparent'
   return (
     <div className={`flex ${height} flex-col overflow-hidden rounded-xl border border-slate-300 bg-white shadow-sm`}>
-      <div className="flex items-center gap-1.5 border-b border-slate-200 bg-slate-100 px-2 py-1.5">
+      {/* data-capture marks the parts a screenshot takes: the address bar, and what's on screen of the page. */}
+      <div data-capture="chrome" className="flex items-center gap-1.5 border-b border-slate-200 bg-slate-100 px-2 py-1.5">
         <span className="mr-1 hidden gap-1 sm:flex" aria-hidden>
           <span className="h-2.5 w-2.5 rounded-full bg-rose-300" />
           <span className="h-2.5 w-2.5 rounded-full bg-amber-300" />
@@ -165,10 +169,18 @@ export function BrowserFrame({
             spellCheck={false}
           />
         </form>
+        {toolbarEnd && (
+          <div data-capture-ignore className="flex items-center">
+            {toolbarEnd}
+          </div>
+        )}
       </div>
       <BrowserCtx.Provider value={api}>
-        <div className="relative flex-1 overflow-auto" key={`${s.index}:${s.reloads}`}>
-          {render()}
+        <div data-capture="viewport" className="relative flex-1 overflow-auto" key={`${s.index}:${s.reloads}`}>
+          {/* Same height as the viewport, so the apps' min-h-full works as before. */}
+          <div data-capture="content" className="h-full">
+            {render()}
+          </div>
         </div>
       </BrowserCtx.Provider>
     </div>

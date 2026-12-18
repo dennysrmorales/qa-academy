@@ -1,6 +1,6 @@
 // Right panel "Report" tab: the verdict and the bug reports for this ticket.
-import { useEffect, useState } from 'react'
-import type { BugReport, Category, Evidence, Priority, Severity, Ticket, TicketDraft, Verdict } from '../../types'
+import { useEffect, useRef, useState } from 'react'
+import type { BugReport, Category, Evidence, Priority, Screenshot, Severity, Ticket, TicketDraft, Verdict } from '../../types'
 import { CATEGORIES, PRIORITIES, SEVERITIES } from '../../types'
 import { APP_AREAS, APP_NAMES } from '../../apps/flags'
 import { useProgress } from '../../store/progress'
@@ -9,6 +9,23 @@ import { useNetworkLog } from '../LabContext'
 import { networkSummary } from './NetworkPanel'
 import { CATEGORY_HELP, CATEGORY_TIPS } from '../../content/categories'
 import { useWorkspace } from './workspaceStore'
+import { toast } from '../../components/Toasts'
+import { ScreenshotGallery } from '../evidence/ScreenshotGallery'
+import { MAX_SHOTS_PER_REPORT, fileToWebp, uploadScreenshot, withScreenshots } from '../evidence/screenshots'
+
+/** Add screenshots to a report, up to the limit. Says so when some didn't fit. */
+function addShots(r: BugReport, shots: Screenshot[]): BugReport {
+  const have = r.screenshots ?? []
+  const room = Math.max(0, MAX_SHOTS_PER_REPORT - have.length)
+  if (shots.length > room) {
+    toast({
+      icon: '⚠️',
+      title: `A report can have ${MAX_SHOTS_PER_REPORT} screenshots`,
+      body: room ? `Only ${room} more fit, so ${shots.length - room} weren't added.` : 'Remove one to add another.',
+    })
+  }
+  return withScreenshots(r, [...have, ...shots.slice(0, room)])
+}
 
 export function verdictOptions(ticket: Ticket): { value: Verdict; label: string; help: string }[] {
   const verify = ticket.type === 'verify'
@@ -30,7 +47,6 @@ const newReport = (ticket: Ticket): BugReport => ({
   priority: '',
   category: '',
   area: '',
-  evidence: undefined,
   ...(ticket ? {} : {}),
 })
 
@@ -49,6 +65,16 @@ export function ReportsTab({ ticket, draft, readOnly = false }: { ticket: Ticket
     if (!ev) return
     setEditing((cur) => ({ ...(cur ?? newReport(ticket)), evidence: ev }))
   }, [pending, takeEvidence, ticket])
+
+  // A screenshot captured from the app area with no report open starts a new report.
+  // (With a report open, the form picks it up itself.)
+  const pendingShots = useWorkspace((s) => s.pendingShots)
+  const takeShots = useWorkspace((s) => s.takeShots)
+  useEffect(() => {
+    if (editing || readOnly || pendingShots.length === 0) return
+    const shots = takeShots()
+    if (shots.length) setEditing(addShots(newReport(ticket), shots))
+  }, [editing, readOnly, pendingShots, takeShots, ticket])
 
   const saveReport = (r: BugReport) => {
     const exists = draft.reports.some((x) => x.id === r.id)
@@ -110,6 +136,11 @@ export function ReportsTab({ ticket, draft, readOnly = false }: { ticket: Ticket
                 {r.area && <Pill color="blue">{r.area}</Pill>}
                 {r.severity && <Pill color="amber">{r.severity}</Pill>}
                 {r.evidence && <Pill color="violet">📎 evidence</Pill>}
+                {!!r.screenshots?.length && (
+                  <Pill color="violet">
+                    📷 {r.screenshots.length} screenshot{r.screenshots.length === 1 ? '' : 's'}
+                  </Pill>
+                )}
               </div>
               <div className="mt-2 flex gap-3 text-xs">
                 <button type="button" className="text-brand-700 underline" onClick={() => setEditing(r)}>
@@ -170,6 +201,11 @@ function SubmittedAnswers({ ticket, draft }: { ticket: Ticket; draft: TicketDraf
                 </dl>
               )}
               {r.evidence && <p className="mt-2 truncate rounded bg-violet-50 px-2 py-1 font-mono text-xs text-violet-900">📎 {r.evidence.summary}</p>}
+              {!!r.screenshots?.length && (
+                <div className="mt-2">
+                  <ScreenshotGallery shots={r.screenshots} />
+                </div>
+              )}
             </li>
           ))}
         </ol>
@@ -185,6 +221,60 @@ function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; 
   const entries = useNetworkLog((s) => s.entries)
   const lastSql = useWorkspace((s) => s.lastSql)
   const set = (patch: Partial<BugReport>) => setR((x) => ({ ...x, ...patch }))
+
+  // ---- Screenshots ----
+  const captureApp = useWorkspace((s) => s.captureApp)
+  const pendingShots = useWorkspace((s) => s.pendingShots)
+  const takeShots = useWorkspace((s) => s.takeShots)
+  const [shotBusy, setShotBusy] = useState<string | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  // The latest report, for async work (uploads) that finishes after more edits.
+  const current = useRef(r)
+  useEffect(() => {
+    current.current = r
+  }, [r])
+  const shots = r.screenshots ?? []
+  const full = shots.length >= MAX_SHOTS_PER_REPORT
+  const putShots = (added: Screenshot[]) => setR(addShots(current.current, added))
+
+  // Captured with the 📷 button in the app's address bar while this form is open.
+  useEffect(() => {
+    if (pendingShots.length === 0) return
+    const taken = takeShots()
+    if (taken.length) setR(addShots(current.current, taken))
+  }, [pendingShots, takeShots])
+
+  const run = async (what: string, job: () => Promise<Screenshot[]>) => {
+    setShotBusy(what)
+    try {
+      putShots(await job())
+    } catch (e) {
+      toast({ icon: '⚠️', title: "Couldn't add the screenshot", body: e instanceof Error ? e.message : String(e) })
+    } finally {
+      setShotBusy(null)
+    }
+  }
+  /** Uploaded or pasted image files. Only as many as still fit are converted and sent. */
+  const addFiles = (files: File[]) => {
+    const images = files.filter((f) => f.type.startsWith('image/'))
+    if (images.length < files.length) toast({ icon: '⚠️', title: 'Only images can be attached', body: 'Choose PNG, JPEG or WebP files.' })
+    if (!images.length) return
+    const room = Math.max(0, MAX_SHOTS_PER_REPORT - (current.current.screenshots?.length ?? 0))
+    if (images.length > room) {
+      toast({
+        icon: '⚠️',
+        title: `A report can have ${MAX_SHOTS_PER_REPORT} screenshots`,
+        body: room ? `Only ${room} more fit, so ${images.length - room} weren't added.` : 'Remove one to add another.',
+      })
+    }
+    const take = images.slice(0, room)
+    if (!take.length) return
+    void run('Saving…', async () => {
+      const out: Screenshot[] = []
+      for (const f of take) out.push(await uploadScreenshot(await fileToWebp(f)))
+      return out
+    })
+  }
   const env = `${ticket.appIds.map((a) => APP_NAMES[a]).join(' + ')} · ${ticket.environment} · ${ticket.build}`
   const areas = ticket.appIds.length > 1 ? ticket.appIds.flatMap((a) => APP_AREAS[a].map((x) => ({ value: x, label: `${APP_NAMES[a]}: ${x}` }))) : APP_AREAS[ticket.appIds[0]].map((x) => ({ value: x, label: x }))
 
@@ -207,6 +297,12 @@ function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; 
   return (
     <form
       className="space-y-3 p-3 text-sm"
+      onPaste={(e) => {
+        const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'))
+        if (!files.length) return // ordinary text paste
+        e.preventDefault()
+        addFiles(files)
+      }}
       onSubmit={(e) => {
         e.preventDefault()
         setAttempted(true)
@@ -336,9 +432,52 @@ function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; 
           onClose={() => setShowCategoryHelp(false)}
         />
       )}
+      <fieldset>
+        <legend className={label}>
+          Screenshots{' '}
+          <span className="font-normal text-slate-400">
+            (optional, count as evidence · {shots.length}/{MAX_SHOTS_PER_REPORT})
+          </span>
+        </legend>
+        <ScreenshotGallery shots={shots} onChange={(next) => setR((x) => withScreenshots(x, next))} />
+        <div className={`flex flex-wrap items-center gap-2 ${shots.length ? 'mt-2' : ''}`}>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!captureApp || !!shotBusy || full}
+            title={captureApp ? 'Capture what is on screen in the practice app' : 'Show one of the practice apps to capture it'}
+            onClick={() => captureApp && run('Capturing…', async () => [await captureApp()])}
+          >
+            📷 Capture app
+          </Button>
+          <Button size="sm" variant="secondary" disabled={!!shotBusy || full} onClick={() => fileInput.current?.click()}>
+            ⬆ Upload image
+          </Button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            multiple
+            className="hidden"
+            aria-label="Upload screenshot images"
+            onChange={(e) => {
+              addFiles([...(e.target.files ?? [])])
+              e.target.value = ''
+            }}
+          />
+          {shotBusy && (
+            <span role="status" className="text-xs text-slate-500">
+              {shotBusy}
+            </span>
+          )}
+        </div>
+        <p className="mt-1 text-xs text-slate-500">
+          {full ? `That's the limit of ${MAX_SHOTS_PER_REPORT}. Remove one to add another.` : 'Tip: you can also paste an image here with Ctrl+V. Add a caption like "Before" and "After" to show a change.'}
+        </p>
+      </fieldset>
       <div>
         <label htmlFor="br-ev" className={label}>
-          Evidence <span className="font-normal text-slate-400">(optional, earns a bonus)</span>
+          Request or SQL evidence <span className="font-normal text-slate-400">(optional, earns a bonus)</span>
         </label>
         {r.evidence ? (
           <div className="flex items-center gap-2 rounded-lg bg-violet-50 px-2.5 py-1.5 text-xs text-violet-900">
