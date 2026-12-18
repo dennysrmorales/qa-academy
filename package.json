@@ -4,7 +4,11 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "vite",
+    "setup:server": "node scripts/setup-server.mjs",
+    "start": "npm run build && node scripts/start.mjs",
+    "test:server": "node scripts/test-server.mjs",
     "build": "npm run check:content && tsc -b && vite build",
     "test": "vitest run",
     "test:watch": "vitest",

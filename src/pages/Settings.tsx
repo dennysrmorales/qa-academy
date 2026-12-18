@@ -2,6 +2,51 @@ import { useRef, useState } from 'react'
 import { useProgress } from '../store/progress'
 import { Button, Card } from '../components/ui'
 import { toast } from '../components/Toasts'
+import { useSyncStatus } from '../store/serverSync'
+import type { SyncStatus } from '../store/serverSync'
+import { formatDateTime } from '../lab/clock'
+
+const SYNC_TEXT: Record<SyncStatus, { dot: string; label: string; body: string }> = {
+  synced: { dot: 'bg-emerald-500', label: 'Saved on the server', body: 'Your progress is saved in the QA Academy database on this computer (data/qa-academy.db), with a copy in this browser.' },
+  saving: { dot: 'bg-sky-500', label: 'Saving…', body: 'Sending your latest changes to the server.' },
+  connecting: { dot: 'bg-slate-400', label: 'Connecting…', body: 'Looking for the QA Academy server.' },
+  offline: {
+    dot: 'bg-amber-500',
+    label: 'Server not reachable',
+    body: 'Your progress is kept in this browser for now and will be saved to the server as soon as it is back. Start it with npm run dev.',
+  },
+  off: { dot: 'bg-slate-300', label: 'Browser only', body: 'This build saves progress in this browser only.' },
+}
+
+function StorageCard() {
+  const { status, version, lastSyncedAt, note } = useSyncStatus()
+  const t = SYNC_TEXT[status]
+  return (
+    <Card className="space-y-2 p-5">
+      <h2 className="font-semibold text-slate-900">Where your progress is saved</h2>
+      <p className="flex items-center gap-2 text-sm font-medium text-slate-900" role="status">
+        <span className={`h-2.5 w-2.5 rounded-full ${t.dot}`} aria-hidden />
+        {t.label}
+      </p>
+      <p className="text-sm text-slate-600">{t.body}</p>
+      {note && <p className="text-sm text-amber-800">{note}</p>}
+      {(version !== null || lastSyncedAt) && (
+        <p className="text-xs text-slate-500">
+          {version !== null && <>Server version {version}</>}
+          {lastSyncedAt && <> · last saved {formatDateTime(lastSyncedAt)}</>}
+          {' · '}
+          <a href="/api/stats" target="_blank" rel="noreferrer" className="underline">
+            your stats (JSON)
+          </a>
+          {' · '}
+          <a href="/docs" target="_blank" rel="noreferrer" className="underline">
+            API docs
+          </a>
+        </p>
+      )}
+    </Card>
+  )
+}
 
 export function SettingsPage() {
   const settings = useProgress((s) => s.settings)
@@ -35,10 +80,12 @@ export function SettingsPage() {
     <div className="mx-auto max-w-2xl space-y-6">
       <h1 className="text-2xl font-bold text-slate-900">Settings</h1>
 
+      <StorageCard />
+
       <Card className="space-y-3 p-5">
         <h2 className="font-semibold text-slate-900">Move your progress</h2>
         <p className="text-sm text-slate-600">
-          Progress is saved in this browser only. Export it as a file to back it up or move it to another computer, then import it there.
+          Export your progress as a file to back it up or move it to another computer, then import it there. Importing replaces your progress here and on the server.
         </p>
         <div className="flex flex-wrap gap-3">
           <Button onClick={download}>Export progress</Button>
@@ -76,7 +123,7 @@ export function SettingsPage() {
 
       <Card className="space-y-3 border-rose-200 p-5">
         <h2 className="font-semibold text-slate-900">Reset progress</h2>
-        <p className="text-sm text-slate-600">Deletes every lesson, quiz score, ticket attempt, badge and XP in this browser. Export first if you might want it back.</p>
+        <p className="text-sm text-slate-600">Deletes every lesson, quiz score, ticket attempt, badge and XP, in this browser and on the server. Export first if you might want it back.</p>
         {confirmReset ? (
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-sm font-medium text-rose-800">Delete all progress? This can't be undone.</span>

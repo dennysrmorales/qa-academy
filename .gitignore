@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local server: your progress database and the Python environment
+data/
+server/.venv/
+__pycache__/
+.pytest_cache/

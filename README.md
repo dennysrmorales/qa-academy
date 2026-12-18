@@ -5,17 +5,34 @@ An interactive app that teaches junior QA engineering. It has two halves:
 - **Learn**: 10 modules and 35 lessons. Each lesson has check questions and many have a hands-on widget. Every module has a quiz. There are also 8 SQL challenges and a glossary.
 - **Lab**: a QA job simulator. It has 24 tickets for four practice apps: ShopLite, SignUp, TaskBoard and BankLite. The apps run on a fake "staging" environment with known bugs switched on. For each ticket you test the app, give a verdict and file bug reports, then get graded straight away.
 
-Everything runs in the browser. There is no backend and no account. Progress is saved in `localStorage`, and you can export or import it as JSON from Settings.
+The course and the practice apps run in the browser. Your progress is saved by a small local server (`server/`, Python + FastAPI) in a SQLite database at `data/qa-academy.db`, with a copy in the browser. If the server isn't running, the app keeps working and saves to the server when it's back. You can also export or import progress as JSON from Settings.
 
 ## Running it
 
 ```bash
 npm install
-npm run dev            # http://localhost:5173
-npm test               # all tests: API flags, UI flags, grading, page smoke tests, a full Lab flow
+npm run setup:server   # once: creates server/.venv and installs the Python packages (needs Python 3.11+)
+npm run dev            # the app and the server together: http://localhost:5173
+npm test               # app tests: API flags, UI flags, grading, server sync, page smoke tests, a full Lab flow
+npm run test:server    # server tests (pytest)
 npm run check:content  # validates the course content (also runs before every build)
 npm run build          # content check + typecheck + production build into dist/
+npm start              # build, then serve the app and the API from one server: http://127.0.0.1:8200
 ```
+
+`npm run dev:web` runs only the app (progress then stays in the browser).
+
+## The local server
+
+- **Database:** `data/qa-academy.db` (not in Git). Back it up by copying the `data/` folder. Override the folder with `QA_DATA_DIR`.
+- **Tables:** `profile`, `lessons_done`, `quiz_attempts`, `ticket_attempts`, `bug_reports`, `report_steps`, `evidence`, `badges`, `sql_challenges_done`, `widgets_done`, `drafts`. Schema changes go in `server/qa_server/db.py` as a new numbered migration.
+- **API** (interactive docs at `/docs`):
+  - `GET /api/progress`: your progress, built from the tables, with its `version`.
+  - `PUT /api/progress`: save it, with `baseVersion` = the version your copy came from. A stale copy gets `409`, so an old tab can't overwrite newer progress.
+  - `GET /api/attempts?ticket_id=QA-106`, `GET /api/stats`: read-only views, handy for API-testing practice.
+  - `GET /api/health`.
+- **First run:** if the server is empty and the browser has progress, the app moves it to the server once.
+- **Sync logic:** `src/store/serverSync.ts`. A build without a server: set `VITE_SERVER_SYNC=off`.
 
 ## How it works
 
