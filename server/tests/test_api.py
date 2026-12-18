@@ -68,7 +68,7 @@ def save(client: TestClient, progress: dict, base: int):
 
 def test_health(client: TestClient) -> None:
     body = client.get("/api/health").json()
-    assert body["ok"] is True and body["schemaVersion"] == 1
+    assert body["ok"] is True and body["schemaVersion"] == 2
 
 
 def test_empty_server_has_no_progress(client: TestClient) -> None:

@@ -183,6 +183,20 @@ export type Evidence =
   | { kind: 'network'; summary: string; payload: unknown }
   | { kind: 'sql'; summary: string; payload: unknown }
 
+/**
+ * A screenshot attached to a bug report. The image lives on the local server at
+ * /api/screenshots/<id>; `id` never changes, so the link survives every save.
+ */
+export type Screenshot = {
+  id: string
+  /** e.g. "Before" / "After". Empty when not given. */
+  caption: string
+  width?: number
+  height?: number
+  bytes?: number
+  capturedAt?: string
+}
+
 export type BugReport = {
   id: string
   title: string
@@ -194,6 +208,8 @@ export type BugReport = {
   category: Category | ''
   area: string
   evidence?: Evidence
+  /** Up to 6. Left out (not an empty list) when there are none. */
+  screenshots?: Screenshot[]
 }
 
 export type CriterionMark = 'pass' | 'fail' | 'untested'

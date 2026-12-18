@@ -205,6 +205,18 @@ describe('report quality checklist', () => {
     const noSeverity = { ...perfectReport(b, true), severity: 'Trivial' as const }
     expect(reportQuality(noSeverity, b).total).toBe(29)
   })
+  it('screenshots count as evidence, once', () => {
+    const noSeverity = { ...perfectReport(b, false), severity: 'Trivial' as const }
+    expect(reportQuality(noSeverity, b).evidenceBonus).toBe(0)
+    const one = { ...noSeverity, screenshots: [{ id: 'a', caption: '' }] }
+    expect(reportQuality(one, b).evidenceBonus).toBe(5)
+    expect(reportQuality(one, b).total).toBe(29)
+    // Six screenshots plus a request still earn the bonus only once.
+    const lots = { ...one, evidence: { kind: 'network' as const, summary: 'GET /api/x', payload: {} }, screenshots: Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, caption: '' })) }
+    expect(reportQuality(lots, b).evidenceBonus).toBe(5)
+    // An empty list is no evidence.
+    expect(reportQuality({ ...noSeverity, screenshots: [] }, b).evidenceBonus).toBe(0)
+  })
 })
 
 describe('matching', () => {

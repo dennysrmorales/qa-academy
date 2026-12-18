@@ -20,6 +20,7 @@ import { bestTicket, ticketLock } from '../store/derive'
 import { useProgress } from '../store/progress'
 import { Button, EmptyState } from '../components/ui'
 import { toast } from '../components/Toasts'
+import { captureFrame, uploadScreenshot } from '../lab/evidence/screenshots'
 
 export function TicketWorkspace() {
   const { ticketId = '' } = useParams()
@@ -71,7 +72,7 @@ function Workspace({ ticket }: { ticket: Ticket }) {
   const { runtime, error } = useCreateRuntime({ key: `${ticket.id}:${attemptNo}`, snapshot: ticket.snapshot, flags: ticket.bugFlags })
 
   useEffect(() => {
-    useWorkspace.setState({ toolTab: 'report', pendingEvidence: null, lastSql: null })
+    useWorkspace.setState({ toolTab: 'report', pendingEvidence: null, lastSql: null, pendingShots: [] })
   }, [ticket.id])
 
   if (error) return <EmptyState>The practice app failed to start: {error}</EmptyState>
@@ -298,11 +299,56 @@ function useGeneration() {
   return gen
 }
 
+/** Capture this app's frame and upload it. */
+function captureAndUpload(frame: HTMLElement | null | undefined) {
+  if (!frame) return Promise.reject(new Error('Open one of the practice apps to capture it.'))
+  return captureFrame(frame).then((image) => uploadScreenshot(image))
+}
+
+/** 📷 in the address bar: capture what's on screen and attach it to the open report (or a new one). */
+function CaptureButton({ getFrame }: { getFrame(): HTMLElement | null | undefined }) {
+  const attachShot = useWorkspace((s) => s.attachShot)
+  const [busy, setBusy] = useState(false)
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true)
+        try {
+          attachShot(await captureAndUpload(getFrame()))
+          toast({ icon: '📷', title: 'Screenshot captured', body: 'It was added to the open bug report, or a new one.' })
+        } catch (e) {
+          toast({ icon: '⚠️', title: "Couldn't capture the app", body: e instanceof Error ? e.message : String(e) })
+        } finally {
+          setBusy(false)
+        }
+      }}
+      title="Capture what's on screen in this app and attach it to a bug report"
+      className="ml-1 rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap text-slate-700 hover:bg-slate-200 disabled:text-slate-400"
+    >
+      {busy ? 'Capturing…' : '📷 Capture'}
+    </button>
+  )
+}
+
 function AppArea({ ticket, readOnly }: { ticket: Ticket; readOnly: boolean }) {
   const gen = useGeneration()
   type Tab = AppId | 'console'
   const tabs: Tab[] = ticket.type === 'api' ? ['console', ...ticket.appIds] : [...ticket.appIds, 'console']
   const [tab, setTab] = useState<Tab>(tabs[0])
+  const frames = useRef<Partial<Record<AppId, HTMLDivElement | null>>>({})
+  const setCaptureApp = useWorkspace((s) => s.setCaptureApp)
+
+  // Let the report form's "Capture app" button capture whichever app is showing.
+  useEffect(() => {
+    if (readOnly || tab === 'console') {
+      setCaptureApp(null)
+      return
+    }
+    setCaptureApp(() => captureAndUpload(frames.current[tab]))
+    return () => setCaptureApp(null)
+  }, [tab, readOnly, setCaptureApp])
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {readOnly && (
@@ -336,8 +382,20 @@ function AppArea({ ticket, readOnly }: { ticket: Ticket; readOnly: boolean }) {
       </div>
       {/* Keep every app mounted so switching tabs doesn't lose its history. */}
       {ticket.appIds.map((a) => (
-        <div key={`${a}:${gen}`} className={`relative min-h-0 flex-1 ${tab === a ? 'flex flex-col' : 'hidden'}`} inert={readOnly}>
-          <BrowserFrame appId={a} initialPath={APPS[a].startPath} render={APPS[a].render} />
+        <div
+          key={`${a}:${gen}`}
+          ref={(el) => {
+            frames.current[a] = el
+          }}
+          className={`relative min-h-0 flex-1 ${tab === a ? 'flex flex-col' : 'hidden'}`}
+          inert={readOnly}
+        >
+          <BrowserFrame
+            appId={a}
+            initialPath={APPS[a].startPath}
+            render={APPS[a].render}
+            toolbarEnd={readOnly ? undefined : <CaptureButton getFrame={() => frames.current[a]} />}
+          />
         </div>
       ))}
       <div className={`min-h-0 flex-1 overflow-auto rounded-xl border border-slate-300 bg-white p-3 ${tab === 'console' ? 'block' : 'hidden'}`} inert={readOnly}>

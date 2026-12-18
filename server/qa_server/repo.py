@@ -21,6 +21,15 @@ SETTINGS_KEYS = {"hintsHidden", "confirmHints"}
 ATTEMPT_KEYS = {"ticketId", "verdict", "reports", "criteria", "hintsUsed", "score", "breakdown", "timestamp", "timedOut", "revisedFrom"}
 REPORT_KEYS = {"id", "title", "steps", "expected", "actual", "severity", "priority", "category", "area", "evidence"}
 EVIDENCE_KEYS = {"kind", "summary", "payload"}
+SHOT_KEYS = {"id", "caption"}
+
+
+def _stored_shots(report: dict) -> list[dict] | None:
+    """The report's screenshots if they go in report_screenshots, else None (kept in extra_json as-is)."""
+    shots = report.get("screenshots")
+    if isinstance(shots, list) and shots and all(isinstance(s, dict) and isinstance(s.get("id"), str) for s in shots):
+        return shots
+    return None
 
 
 class VersionConflict(Exception):
@@ -77,7 +86,7 @@ def save_progress(conn: sqlite3.Connection, progress: dict, base_version: int) -
         sql_seen = first_seen("sql_challenges_done", "challenge_id", "completed_at")
         widgets_seen = first_seen("widgets_done", "widget_id", "completed_at")
 
-        for table in ("evidence", "report_steps", "bug_reports", "ticket_attempts", "quiz_attempts",
+        for table in ("report_screenshots", "evidence", "report_steps", "bug_reports", "ticket_attempts", "quiz_attempts",
                       "lessons_done", "badges", "sql_challenges_done", "widgets_done", "drafts"):
             conn.execute(f"DELETE FROM {table}")
 
@@ -147,14 +156,21 @@ def _insert_attempt(conn: sqlite3.Connection, ticket_id: str, n: int, a: dict) -
     )
     attempt_id = cur.lastrowid
     for pos, r in enumerate(a.get("reports") or []):
+        shots = _stored_shots(r)
         rc = conn.execute(
             """INSERT INTO bug_reports (attempt_id, report_key, position, title, expected, actual, severity, priority,
                                         category, area, extra_json)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (attempt_id, r.get("id", ""), pos, r.get("title", ""), r.get("expected", ""), r.get("actual", ""),
-             r.get("severity", ""), r.get("priority", ""), r.get("category", ""), r.get("area", ""), _extra(r, REPORT_KEYS)),
+             r.get("severity", ""), r.get("priority", ""), r.get("category", ""), r.get("area", ""),
+             _extra(r, REPORT_KEYS | ({"screenshots"} if shots else set()))),
         )
         report_id = rc.lastrowid
+        for sp, s in enumerate(shots or []):
+            conn.execute(
+                "INSERT INTO report_screenshots (report_id, position, screenshot_id, caption, extra_json) VALUES (?, ?, ?, ?, ?)",
+                (report_id, sp, s["id"], s.get("caption") or "", _extra(s, SHOT_KEYS)),
+            )
         for sp, text in enumerate(r.get("steps") or []):
             conn.execute("INSERT INTO report_steps (report_id, position, text) VALUES (?, ?, ?)", (report_id, sp, text))
         ev = r.get("evidence")
@@ -194,6 +210,9 @@ def load_progress(conn: sqlite3.Connection) -> tuple[dict | None, int]:
             ev["payload"] = _loads(r["payload_json"])
         ev.update(_loads(r["extra_json"]) or {})
         evidence[r["report_id"]] = ev
+    shots: dict[int, list[dict]] = {}
+    for r in conn.execute("SELECT * FROM report_screenshots ORDER BY report_id, position"):
+        shots.setdefault(r["report_id"], []).append({"id": r["screenshot_id"], "caption": r["caption"], **(_loads(r["extra_json"]) or {})})
     reports: dict[int, list[dict]] = {}
     for r in conn.execute("SELECT * FROM bug_reports ORDER BY attempt_id, position"):
         rep: dict[str, Any] = {
@@ -203,6 +222,8 @@ def load_progress(conn: sqlite3.Connection) -> tuple[dict | None, int]:
         }
         if r["id"] in evidence:
             rep["evidence"] = evidence[r["id"]]
+        if r["id"] in shots:
+            rep["screenshots"] = shots[r["id"]]
         rep.update(_loads(r["extra_json"]) or {})
         reports.setdefault(r["attempt_id"], []).append(rep)
 
@@ -281,6 +302,7 @@ def stats(conn: sqlite3.Connection) -> dict:
         "bestScoreByTicket": best,
         "bugReportsByCategory": by_category,
         "badges": one("SELECT COUNT(*) FROM badges"),
+        "screenshots": one("SELECT COUNT(*) FROM screenshots"),
         "version": profile["version"] if profile else 0,
         "updatedAt": profile["updated_at"] if profile else None,
     }

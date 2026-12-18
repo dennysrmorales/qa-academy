@@ -121,6 +121,30 @@ MIGRATIONS: dict[int, str] = {
         draft_json TEXT NOT NULL
     );
     """,
+    2: """
+    -- Screenshots you uploaded. The image itself is a file: data/evidence/<id>.webp.
+    -- `id` is random and never changes, so a report points at a screenshot by this id,
+    -- not by a ticket_attempts/bug_reports row id (those are renumbered on every save).
+    CREATE TABLE screenshots (
+        id          TEXT    PRIMARY KEY,
+        mime        TEXT    NOT NULL,
+        bytes       INTEGER NOT NULL,
+        uploaded_at TEXT    NOT NULL
+    );
+
+    -- Which screenshots each submitted bug report has, in order. Rebuilt on every save
+    -- like bug_reports. No foreign key to screenshots: an imported backup can name an
+    -- image this computer doesn't have, and the app shows a placeholder for it.
+    CREATE TABLE report_screenshots (
+        report_id     INTEGER NOT NULL REFERENCES bug_reports (id) ON DELETE CASCADE,
+        position      INTEGER NOT NULL,
+        screenshot_id TEXT    NOT NULL,
+        caption       TEXT    NOT NULL DEFAULT '',
+        extra_json    TEXT,
+        PRIMARY KEY (report_id, position)
+    );
+    CREATE INDEX idx_report_screenshots_shot ON report_screenshots (screenshot_id);
+    """,
 }
 
 SCHEMA_VERSION = max(MIGRATIONS)
@@ -133,6 +157,11 @@ def data_dir() -> Path:
 
 def db_path() -> Path:
     return data_dir() / "qa-academy.db"
+
+
+def evidence_dir() -> Path:
+    """Where screenshot files live (next to the database, so backing up data/ covers both)."""
+    return data_dir() / "evidence"
 
 
 def connect(path: Path | None = None) -> sqlite3.Connection:

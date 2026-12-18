@@ -25,12 +25,17 @@ npm start              # build, then serve the app and the API from one server: 
 ## The local server
 
 - **Database:** `data/qa-academy.db` (not in Git). Back it up by copying the `data/` folder. Override the folder with `QA_DATA_DIR`.
-- **Tables:** `profile`, `lessons_done`, `quiz_attempts`, `ticket_attempts`, `bug_reports`, `report_steps`, `evidence`, `badges`, `sql_challenges_done`, `widgets_done`, `drafts`. Schema changes go in `server/qa_server/db.py` as a new numbered migration.
+- **Screenshots:** `data/evidence/<id>.webp`, one file per screenshot. They're not in the Settings export, so back up the whole `data/` folder to keep them.
+- **Tables:** `profile`, `lessons_done`, `quiz_attempts`, `ticket_attempts`, `bug_reports`, `report_steps`, `evidence`, `screenshots`, `report_screenshots`, `badges`, `sql_challenges_done`, `widgets_done`, `drafts`. Schema changes go in `server/qa_server/db.py` as a new numbered migration (now at version 2).
 - **API** (interactive docs at `/docs`):
   - `GET /api/progress`: your progress, built from the tables, with its `version`.
-  - `PUT /api/progress`: save it, with `baseVersion` = the version your copy came from. A stale copy gets `409`, so an old tab can't overwrite newer progress.
+  - `PUT /api/progress`: save it, with `baseVersion` = the version your copy came from. A stale copy gets `409`, so an old tab can't overwrite newer progress. A report with more than 6 screenshots gets `422`.
+  - `POST /api/screenshots`: upload one screenshot. Body: the raw WebP bytes with `Content-Type: image/webp` (Postman: Body → binary), up to 2 MB. Answers `201` with its `id`; `415` if it isn't WebP, `413` if it's too big, `400` if empty.
+  - `GET /api/screenshots/<id>`: the image. `GET /api/screenshots`: every screenshot with the ticket, attempt number and report that use it.
   - `GET /api/attempts?ticket_id=QA-106`, `GET /api/stats`: read-only views, handy for API-testing practice.
   - `GET /api/health`.
+- **Screenshot cleanup:** after each save, screenshots no report or draft uses any more (a deleted report, a discarded attempt, a reset) are deleted. A new upload is kept for 60 minutes first, since the app uploads it when you capture but only names it in the draft when you save the report. Set `QA_SCREENSHOT_GRACE_MINUTES=0` to clean up straight away (handy when testing).
+- **Screenshot links:** a report points at a screenshot by its own random `id`, never by a `ticket_attempts` or `bug_reports` row id. Those rows are rebuilt (and renumbered) on every save. To find the latest attempts, order by `submitted_at`, not `id`.
 - **First run:** if the server is empty and the browser has progress, the app moves it to the server once.
 - **Sync logic:** `src/store/serverSync.ts`. A build without a server: set `VITE_SERVER_SYNC=off`.
 

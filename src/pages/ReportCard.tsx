@@ -8,6 +8,7 @@ import type { GradeResult, ReportMatch } from '../lab/grading/grade'
 import { pointsLost } from '../lab/grading/pointsLost'
 import type { LostItem } from '../lab/grading/pointsLost'
 import { verdictOptions } from '../lab/workspace/ReportsTab'
+import { ScreenshotGallery } from '../lab/evidence/ScreenshotGallery'
 import { bestTicket } from '../store/derive'
 import { useProgress } from '../store/progress'
 import { Button, Card, Pill, SectionTitle } from '../components/ui'
@@ -333,6 +334,12 @@ function ReportsSection({ ticket, result, reports }: { ticket: Ticket; result: G
                 </div>
                 {m?.duplicate && <p className="mt-1 text-xs text-slate-600">Another of your reports already covers this bug{bug ? ` (${bug.category}, ${bug.area})` : ''}. One report per bug.</p>}
                 {m && m.level === 'none' && <p className="mt-1 text-xs text-slate-600">This doesn't match any planted bug by category and area. Check that what you saw differs from the spec, not just your expectation.</p>}
+                {!!r.screenshots?.length && (
+                  <div className="mt-3">
+                    <p className="mb-1 text-xs font-semibold text-slate-500 uppercase">Screenshots</p>
+                    <ScreenshotGallery shots={r.screenshots} />
+                  </div>
+                )}
                 {q && (
                   <div className="mt-3">
                     <p className="mb-1 text-xs font-semibold text-slate-500 uppercase">
@@ -347,7 +354,7 @@ function ReportsSection({ ticket, result, reports }: { ticket: Ticket; result: G
                       ))}
                       <li className="text-xs">
                         <span className={q.evidenceBonus ? 'text-emerald-700' : 'text-slate-400'}>{q.evidenceBonus ? '✓' : '○'}</span> Evidence attached
-                        {q.evidenceBonus ? ` (+${q.evidenceBonus})` : <span className="block pl-4 text-slate-500">Attach a request from the Network panel or a SQL result for a bonus.</span>}
+                        {q.evidenceBonus ? ` (+${q.evidenceBonus})` : <span className="block pl-4 text-slate-500">Attach a screenshot, a request from the Network panel or a SQL result for a bonus.</span>}
                       </li>
                     </ul>
                   </div>
