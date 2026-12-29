@@ -94,11 +94,27 @@ def _ids_in_reports(reports: Any) -> set[str]:
     return ids
 
 
-def referenced_ids(conn: sqlite3.Connection) -> set[str]:
-    """Every screenshot id a submitted report or a draft report uses."""
-    ids = {r[0] for r in conn.execute("SELECT screenshot_id FROM report_screenshots")}
+def _ids_in_session(obj: Any) -> set[str]:
+    """Screenshot ids in the notes of an exploratory session (a draft's or an attempt's)."""
+    session = obj.get("session") if isinstance(obj, dict) else None
+    return _ids_in_reports(session.get("notes")) if isinstance(session, dict) else set()
+
+
+def _ids_in_drafts(conn: sqlite3.Connection) -> set[str]:
+    ids: set[str] = set()
     for (draft_json,) in conn.execute("SELECT draft_json FROM drafts"):
-        ids |= _ids_in_reports((json.loads(draft_json) or {}).get("reports"))
+        draft = json.loads(draft_json) or {}
+        ids |= _ids_in_reports(draft.get("reports")) | _ids_in_session(draft)
+    return ids
+
+
+def referenced_ids(conn: sqlite3.Connection) -> set[str]:
+    """Every screenshot id a submitted report, a draft report or a session note uses."""
+    ids = {r[0] for r in conn.execute("SELECT screenshot_id FROM report_screenshots")}
+    ids |= _ids_in_drafts(conn)
+    # Session notes of submitted attempts live in the attempt's extra_json.
+    for (extra_json,) in conn.execute("SELECT extra_json FROM ticket_attempts WHERE extra_json IS NOT NULL"):
+        ids |= _ids_in_session(json.loads(extra_json))
     return ids
 
 
@@ -162,9 +178,7 @@ def problems_in(progress: dict) -> str | None:
 
 def list_all(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """Every stored screenshot, newest first, with the submitted reports that use it."""
-    in_drafts = set()
-    for (draft_json,) in conn.execute("SELECT draft_json FROM drafts"):
-        in_drafts |= _ids_in_reports((json.loads(draft_json) or {}).get("reports"))
+    in_drafts = _ids_in_drafts(conn)
     shots: dict[str, dict[str, Any]] = {}
     for r in conn.execute(
         """SELECT s.id, s.bytes, s.uploaded_at, a.ticket_id, a.attempt_no, b.title, rs.caption

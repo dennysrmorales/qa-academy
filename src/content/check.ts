@@ -118,6 +118,11 @@ export function checkContent(): string[] {
     }
     if (t.type === 'regression' && !t.releaseNote) err(`${where}: regression tickets need a release note`)
     if (t.type === 'exploratory' && !t.timeLimitMin) err(`${where}: exploratory tickets need a time limit`)
+    if (t.debrief) {
+      if (t.type !== 'exploratory') err(`${where}: only exploratory tickets can have a debrief`)
+      if (t.debrief.some((q) => q.type === 'order')) err(`${where}: debrief questions can't be drag-to-order`)
+      t.debrief.forEach((q) => checkQuestion(q, `${where} debrief`))
+    }
     if (t.type === 'verify' && !t.stepsToReproduce?.length) err(`${where}: verify tickets need steps to reproduce`)
     if (t.tier === 'junior' && t.type !== 'exploratory' && !t.stepsToReproduce?.length) err(`${where}: Junior tickets need full steps`)
   }

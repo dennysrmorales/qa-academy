@@ -12,6 +12,9 @@ import { ScreenshotGallery } from '../lab/evidence/ScreenshotGallery'
 import { bestTicket } from '../store/derive'
 import { useProgress } from '../store/progress'
 import { Button, Card, Pill, SectionTitle } from '../components/ui'
+import { duration } from '../lab/session/session'
+import { isCorrect } from '../components/QuestionView'
+import { AnsweredQuestion, NotesList } from '../lab/session/SessionPanels'
 
 const scoreColor = (s: number) => (s >= 85 ? 'text-emerald-600' : s >= 70 ? 'text-brand-600' : s >= 50 ? 'text-amber-600' : 'text-rose-600')
 
@@ -84,7 +87,16 @@ export function ReportCardPage() {
 
       <Breakdown ticket={ticket} result={result} />
 
+      {result.score < a.score && (
+        <p role="note" className="-mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          The grading rules have been tightened since you submitted, so this breakdown adds up to <strong>{result.score}</strong>. You keep the <strong>{a.score}</strong> you were
+          given: saved scores never go down. A retake is graded under the current rules.
+        </p>
+      )}
+
       <PointsLost items={pointsLost(ticket, a, result)} score={a.score} />
+
+      {a.session && <SessionSection ticket={ticket} attempt={a} />}
 
       {ticket.type !== 'exploratory' && <VerdictSection ticket={ticket} verdict={a.verdict} correct={result.verdictCorrect} />}
 
@@ -169,6 +181,61 @@ function Breakdown({ ticket, result }: { ticket: Ticket; result: GradeResult }) 
   )
 }
 
+/** Session tickets: how the timed session went, the debrief (graded on its own) and notes left unwritten. */
+function SessionSection({ ticket, attempt }: { ticket: Ticket; attempt: Attempt }) {
+  const s = attempt.session!
+  const qs = ticket.debrief ?? []
+  const written = s.notes.filter((n) => attempt.reports.some((r) => r.noteId === n.id)).length
+  const unwritten = s.notes.filter((n) => !attempt.reports.some((r) => r.noteId === n.id))
+  const right = qs.filter((q) => s.answers[q.id] && isCorrect(q, s.answers[q.id])).length
+  const score = attempt.debriefScore ?? 0
+  return (
+    <section>
+      <SectionTitle>Your session</SectionTitle>
+      <Card className="space-y-4 p-5 text-sm">
+        <dl className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <dt className="text-xs text-slate-500">Exploring time</dt>
+            <dd className="text-lg font-semibold text-slate-900 tabular-nums">
+              {s.startedAt && s.endedAt ? duration(s.startedAt, s.endedAt) : '—'}
+              {ticket.timeLimitMin && <span className="text-sm font-normal text-slate-500"> of {ticket.timeLimitMin}:00</span>}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-slate-500">Notes written up</dt>
+            <dd className="text-lg font-semibold text-slate-900 tabular-nums">
+              {written} <span className="text-sm font-normal text-slate-500">of {s.notes.length} notes</span>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-slate-500">Debrief (graded separately)</dt>
+            <dd className={`text-lg font-semibold tabular-nums ${scoreColor(score)}`}>
+              {score}% <span className="text-sm font-normal text-slate-500">· {right} of {qs.length} correct</span>
+            </dd>
+          </div>
+        </dl>
+        <p className="text-xs text-slate-500">
+          The score at the top grades your bug reports. The debrief checks how you tested and doesn't change it.
+        </p>
+        {unwritten.length > 0 && (
+          <div>
+            <h3 className="mb-1.5 font-semibold text-slate-900">Notes without a report (not graded)</h3>
+            <NotesList notes={unwritten} />
+          </div>
+        )}
+        {qs.length > 0 && (
+          <details>
+            <summary className="cursor-pointer font-semibold text-slate-900">Debrief answers</summary>
+            <div className="mt-3 space-y-3">
+              {qs.map((q, i) => (s.answers[q.id] ? <AnsweredQuestion key={q.id} q={q} index={i} chosen={s.answers[q.id]} /> : null))}
+            </div>
+          </details>
+        )}
+      </Card>
+    </section>
+  )
+}
+
 /** Every submitted attempt, newest first, each linking to its own report card. */
 function AttemptHistory({ ticketId, attempts, current, best }: { ticketId: string; attempts: Attempt[]; current: number; best: number }) {
   const rows = attempts.map((a, i) => ({ a, n: i + 1 })).reverse()
@@ -186,6 +253,7 @@ function AttemptHistory({ ticketId, attempts, current, best }: { ticketId: strin
                 {a.score === best && <Pill color="green">Best</Pill>}
                 {a.revisedFrom && <Pill>✎ Revised from attempt {a.revisedFrom}</Pill>}
                 {a.timedOut && <Pill color="amber">⏱ Time ran out</Pill>}
+                {a.debriefScore !== undefined && <Pill color="blue">Debrief {a.debriefScore}%</Pill>}
               </span>
               <span className="text-xs text-slate-500">{formatDateTime(a.timestamp)}</span>
               <span className="w-16 text-right text-xs">{here ? <span className="text-slate-500">Viewing</span> : <span className="text-brand-700">View →</span>}</span>
@@ -325,14 +393,22 @@ function ReportsSection({ ticket, result, reports }: { ticket: Ticket; result: G
                     {i + 1}. {r.title}
                   </span>
                   {m?.duplicate ? (
-                    <Pill color="amber">Duplicate</Pill>
+                    <Pill color="amber">Duplicate{m.duplicateOf && reports.some((x) => x.id === m.duplicateOf) ? ` of report ${reports.findIndex((x) => x.id === m.duplicateOf) + 1}` : ''}</Pill>
                   ) : m && m.level !== 'none' ? (
                     <Pill color="green">Matches a real bug</Pill>
                   ) : (
                     <Pill color="red">False positive{ticket.type !== 'exploratory' ? ` (−${POINTS.falsePositive})` : ''}</Pill>
                   )}
                 </div>
-                {m?.duplicate && <p className="mt-1 text-xs text-slate-600">Another of your reports already covers this bug{bug ? ` (${bug.category}, ${bug.area})` : ''}. One report per bug.</p>}
+                {m?.duplicate && (
+                  <p className="mt-1 text-xs text-slate-600">
+                    {(() => {
+                      const n = reports.findIndex((x) => x.id === m.duplicateOf)
+                      return n >= 0 ? `Duplicate of report ${n + 1}, which covers the same bug` : 'Another of your reports already covers this bug'
+                    })()}
+                    {bug ? ` (${bug.category}, ${bug.area})` : ''}. One report per bug: put every symptom and its impact in a single report.
+                  </p>
+                )}
                 {m && m.level === 'none' && <p className="mt-1 text-xs text-slate-600">This doesn't match any planted bug by category and area. Check that what you saw differs from the spec, not just your expectation.</p>}
                 {!!r.screenshots?.length && (
                   <div className="mt-3">

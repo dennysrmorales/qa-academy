@@ -180,6 +180,23 @@ describe('exploratory sessions', () => {
     expect(g.exploratory!.precision).toBe(0.5)
     expect(g.score).toBe(Math.round(0.25 * 70 + 0.5 * 30))
   })
+  it('a half match followed by a full match of the same bug: the earlier one is the duplicate', () => {
+    // The learner's real case: search (full), negative quantity with the wrong area (half), then
+    // negative quantity again with the right area (full). One bug, two reports.
+    const sl2 = t.answerKey.bugs.find((b) => b.flagId === 'SL2')!
+    const sl4 = t.answerKey.bugs.find((b) => b.flagId === 'SL4')!
+    const reports = [{ ...perfectReport(sl4), id: 'search' }, { ...perfectReport(sl2), id: 'cart-total', area: 'Cart total' }, { ...perfectReport(sl2), id: 'checkout' }]
+    const g = grade(t, { verdict: 'fail', reports, hintsUsed: 0 })
+    expect(g.matches.map((m) => [m.reportId, m.flagId, m.level, m.duplicate])).toEqual([
+      ['search', 'SL4', 'full', false],
+      ['cart-total', 'SL2', 'half', true],
+      ['checkout', 'SL2', 'full', false],
+    ])
+    expect(g.matches[1].duplicateOf).toBe('checkout')
+    expect(g.exploratory!.recall).toBe(0.5)
+    expect(g.exploratory!.precision).toBeCloseTo(2 / 3)
+    expect(g.score).toBe(35 + 20)
+  })
   it('a false positive lowers precision', () => {
     const reports = [...t.answerKey.bugs.map((b) => perfectReport(b)), nonsenseReport()]
     const g = grade(t, { verdict: 'fail', reports, hintsUsed: 0 })

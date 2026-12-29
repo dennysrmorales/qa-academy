@@ -169,6 +169,12 @@ export type Ticket = {
   expected?: string
   releaseNote?: string
   timeLimitMin?: number
+  /**
+   * Exploratory tickets only. When set, the ticket runs as a three-part session: a timed explore
+   * phase that only takes notes, this debrief quiz about the testing process, then an untimed
+   * write-up that turns the notes into bug reports. The questions must not give away planted bugs.
+   */
+  debrief?: Question[]
   environment: string
   build: string
   priority: Priority
@@ -210,6 +216,32 @@ export type BugReport = {
   evidence?: Evidence
   /** Up to 6. Left out (not an empty list) when there are none. */
   screenshots?: Screenshot[]
+  /** Session tickets: the session note this report was written from. */
+  noteId?: string
+}
+
+/** One line jotted down during a timed exploratory session. */
+export type SessionNote = {
+  id: string
+  text: string
+  screenshots?: Screenshot[]
+  evidence?: Evidence
+}
+
+export type SessionPhase = 'explore' | 'debrief' | 'writeup'
+
+/** A three-part exploratory session (see Ticket.debrief). */
+export type ExploreSession = {
+  phase: SessionPhase
+  notes: SessionNote[]
+  /** When the timed explore phase started. Set on submit (the draft's startedAt until then). */
+  startedAt?: string
+  /** When the timed explore phase ended (time ran out or the learner ended it). */
+  endedAt?: string
+  /** Debrief question id -> the options chosen. */
+  answers: Record<string, number[]>
+  /** Note id -> first-pass severity picked in the debrief. */
+  severities: Record<string, Severity>
 }
 
 export type CriterionMark = 'pass' | 'fail' | 'untested'
@@ -228,6 +260,10 @@ export type Attempt = {
   timedOut?: boolean
   /** Set when this attempt was a revision: the 1-based number of the attempt it started from. */
   revisedFrom?: number
+  /** Session tickets: the notes and debrief. Graded separately from the reports. */
+  session?: ExploreSession
+  /** Session tickets: the debrief score, 0..100. */
+  debriefScore?: number
 }
 
 export type TicketDraft = {
@@ -239,6 +275,7 @@ export type TicketDraft = {
   hintsUsed: number
   /** Set when the draft is a revision: the 1-based number of the attempt it was copied from. */
   revisedFrom?: number
+  session?: ExploreSession
 }
 
 export type Settings = {

@@ -9,8 +9,13 @@ export type ReportMatch = {
   level: MatchLevel
   categoryMatch: boolean
   areaMatch: boolean
-  /** The report matches a bug that an earlier report already found. */
+  /**
+   * Another report covers the same bug. Each bug counts once, through the report that matches it best
+   * (the earliest of those); every other report matching that bug is a duplicate.
+   */
   duplicate: boolean
+  /** For a duplicate: the id of the report that counts for the bug. */
+  duplicateOf?: string
 }
 
 const credit = (l: MatchLevel) => (l === 'full' ? 1 : l === 'half' ? 0.5 : 0)
@@ -53,9 +58,19 @@ export function matchReports(ticket: Ticket, reports: BugReport[]) {
       matches.push({ reportId: r.id, flagId: null, level: 'none', categoryMatch: false, areaMatch: false, duplicate: false })
       continue
     }
-    const duplicate = credit(bestCredit[pick.b.flagId]) >= credit(pick.level)
-    if (!duplicate) bestCredit[pick.b.flagId] = pick.level
-    matches.push({ reportId: r.id, flagId: pick.b.flagId, level: pick.level, categoryMatch: pick.c, areaMatch: pick.a, duplicate })
+    if (credit(pick.level) > credit(bestCredit[pick.b.flagId])) bestCredit[pick.b.flagId] = pick.level
+    matches.push({ reportId: r.id, flagId: pick.b.flagId, level: pick.level, categoryMatch: pick.c, areaMatch: pick.a, duplicate: false })
+  }
+  // One report per bug: the best match counts (the earliest, on a tie). The rest are duplicates, also
+  // when a later report matched better than an earlier one (a half match followed by a full one).
+  for (const b of bugs) {
+    const same = matches.filter((m) => m.flagId === b.flagId)
+    const primary = same.find((m) => m.level === bestCredit[b.flagId])
+    for (const m of same) {
+      if (m === primary) continue
+      m.duplicate = true
+      if (primary) m.duplicateOf = primary.reportId
+    }
   }
   return { matches, perBug: bestCredit }
 }

@@ -6,6 +6,7 @@ import { dateOnly } from '../lab/clock'
 import { computeXp, earnedBadges } from './derive'
 import { TICKETS_BY_ID } from '../content'
 import { grade } from '../lab/grading/grade'
+import { isSessionTicket, newSession } from '../lab/session/session'
 
 export const STORAGE_KEY = 'qa-academy-progress'
 export const EXPORT_VERSION = 1
@@ -124,7 +125,17 @@ export const useProgress = create<Store>()(
           if (existing) return existing
           const startedAt = new Date().toISOString()
           const from = revise ? get().ticketAttempts[ticketId]?.[revise - 1] : undefined
-          const draft: TicketDraft = from
+          const ticket = TICKETS_BY_ID[ticketId]
+          // Session tickets: a retake starts a new timed session; a revision of a session attempt goes
+          // straight back to the write-up with the same notes (the session itself can't be redone).
+          const session = ticket && isSessionTicket(ticket)
+            ? from?.session
+              ? { ...from.session, phase: 'writeup' as const, notes: from.session.notes.map((n) => ({ ...n })) }
+              : from
+                ? undefined
+                : newSession()
+            : undefined
+          const base: TicketDraft = from
             ? {
                 ticketId,
                 startedAt,
@@ -136,6 +147,7 @@ export const useProgress = create<Store>()(
                 revisedFrom: revise,
               }
             : { ticketId, startedAt, verdict: null, reports: [], criteria: {}, hintsUsed: 0 }
+          const draft: TicketDraft = session ? { ...base, session } : base
           update((p) => ({ ...p, drafts: { ...p.drafts, [ticketId]: draft } }))
           return draft
         },
