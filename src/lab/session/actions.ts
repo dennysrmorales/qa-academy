@@ -12,6 +12,14 @@ export function patchSession(ticketId: string, fn: (s: ExploreSession) => Explor
 
 export const setNotes = (ticketId: string, fn: (notes: SessionNote[]) => SessionNote[]) => patchSession(ticketId, (s) => ({ ...s, notes: fn(s.notes) }))
 
+/** Leave the intro screen and start the timed part: the timer counts from now. */
+export function startSession(ticketId: string) {
+  const st = useProgress.getState()
+  const d = st.drafts[ticketId]
+  if (!d?.session || d.session.phase !== 'intro') return
+  st.updateDraft(ticketId, { startedAt: new Date().toISOString(), session: { ...d.session, phase: 'explore' } })
+}
+
 /** End the timed part. Notes are locked from here on. */
 export function endSession(ticketId: string) {
   patchSession(ticketId, (s) => (s.phase === 'explore' ? { ...s, phase: 'debrief', endedAt: new Date().toISOString() } : s))

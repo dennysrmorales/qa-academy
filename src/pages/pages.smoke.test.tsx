@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 // Every page renders without crashing: all lessons, quizzes and ticket workspaces.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import App from '../App'
-import { LESSONS, MODULES, TICKETS } from '../content'
+import { LESSONS, MODULES, TICKETS, TICKETS_BY_ID } from '../content'
 import { emptyProgress, useProgress } from '../store/progress'
 
 beforeAll(() => {
@@ -44,6 +44,8 @@ describe('pages', () => {
   })
   it.each(TICKETS.map((t) => [t.id, t.title]))('ticket %s workspace starts', async (id, title) => {
     at(`/lab/${id}`)
+    // Session tickets open on an intro screen; the workspace starts with Start session.
+    if (TICKETS_BY_ID[id].debrief) fireEvent.click(await screen.findByRole('button', { name: /Start session/ }, { timeout: 5000 }))
     expect(await screen.findByRole('main', { name: 'Staging app' }, { timeout: 5000 })).toBeTruthy()
     expect(screen.getByRole('heading', { name: title })).toBeTruthy()
   })

@@ -383,3 +383,58 @@ export function PinnedNote({ note, index, severity }: { note: SessionNote; index
     </aside>
   )
 }
+
+/** Before the timer starts: what the session covers, its three parts, and a Start button. */
+export function IntroView({ ticket, onStart, onLeave }: { ticket: Ticket; onStart(): void; onLeave(): void }) {
+  const cp = ticket.checkpoint
+  const minutes = ticket.timeLimitMin ?? 20
+  const parts = [
+    { tag: `Part 1 · ${minutes} min`, name: 'Explore', text: "Test the app and jot one short note per problem. End early if you're done." },
+    { tag: 'Part 2 · ~5 min', name: 'Debrief', text: `${ticket.debrief?.length ?? 0} questions on how you tested, and a first severity for each note.` },
+    { tag: 'Part 3 · untimed', name: 'Write-up', text: 'Turn each note into a full bug report. Take as long as you need.' },
+  ]
+  return (
+    <div className="mx-auto w-full max-w-3xl p-4 sm:p-8">
+      <section aria-labelledby="intro-title" className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+        <div className="space-y-2">
+          {cp && (
+            <Pill color="blue">
+              🏁 Checkpoint {cp.number} · {cp.covers}
+            </Pill>
+          )}
+          <h2 id="intro-title" className="text-2xl font-bold text-slate-900">
+            {ticket.title}
+          </h2>
+          <p className="text-slate-700">
+            An unscripted exploratory session. {cp ? `It brings together everything from ${cp.covers}: test design, boundary values, reading the app and writing bug reports.` : ''}
+          </p>
+        </div>
+        <ol className="grid gap-3 sm:grid-cols-3">
+          {parts.map((p) => (
+            <li key={p.name} className="space-y-1 rounded-xl border border-slate-200 p-4">
+              <p className="text-xs font-semibold tracking-wide text-brand-700 uppercase">{p.tag}</p>
+              <p className="font-semibold text-slate-900">{p.name}</p>
+              <p className="text-sm text-slate-600">{p.text}</p>
+            </li>
+          ))}
+        </ol>
+        <div className="grid gap-3 text-sm sm:grid-cols-2">
+          <div className="rounded-xl bg-slate-50 p-4">
+            <p className="mb-1 font-semibold text-slate-900">Plan for</p>
+            <p className="text-slate-700">{cp ? `About ${cp.effort} in total. ` : ''}There is more than one problem to find, and you won't be told how many.</p>
+          </div>
+          <div className="rounded-xl bg-slate-50 p-4">
+            <p className="mb-1 font-semibold text-slate-900">Before you start</p>
+            <p className="text-slate-700">Read the charter on the left. The timer only starts when you click Start session.</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button onClick={onStart}>Start session · {minutes}:00</Button>
+          <button type="button" className="text-sm text-brand-700 underline" onClick={onLeave}>
+            Not now, back to the Lab
+          </button>
+        </div>
+      </section>
+    </div>
+  )
+}

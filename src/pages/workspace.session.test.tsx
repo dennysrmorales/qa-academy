@@ -7,6 +7,7 @@ import App from '../App'
 import { MODULES, TICKETS_BY_ID } from '../content'
 import { emptyProgress, useProgress } from '../store/progress'
 import { debriefScore } from '../lab/session/session'
+import { earnedBadges } from '../store/derive'
 import type { Attempt, ExploreSession } from '../types'
 
 const TICKET = 'QA-110'
@@ -33,8 +34,17 @@ afterEach(cleanup)
 describe('QA-110 exploratory session', () => {
   it('explore takes notes only, the debrief locks them, the write-up turns them into reports', async () => {
     open()
-    await within(await screen.findByRole('complementary', { name: 'QA tools' }, { timeout: 5000 })).findByText(/Part 1 of 3: explore/)
+    // Intro first: no timer until Start session.
+    await screen.findByRole('heading', { name: ticket.title, level: 2 }, { timeout: 5000 })
+    expect(draft().session?.phase).toBe('intro')
+    expect(screen.queryByRole('timer')).toBeNull()
+    expect(screen.getByText(/Checkpoint 1 · Modules 1–4/)).toBeTruthy()
+    const openedAt = draft().startedAt
+    await new Promise((r) => setTimeout(r, 5))
+    fireEvent.click(screen.getByRole('button', { name: /Start session/ }))
+    await within(await screen.findByRole('complementary', { name: 'QA tools' })).findByText(/Part 1 of 3: explore/)
     expect(draft().session?.phase).toBe('explore')
+    expect(draft().startedAt > openedAt).toBe(true) // the timer counts from Start, not from opening
 
     // Explore: a timer, End session instead of Submit, and no report form.
     expect(screen.getByRole('timer')).toBeTruthy()
@@ -173,7 +183,34 @@ describe('QA-110 exploratory session', () => {
     expect(revised.session?.endedAt).toBe(session.endedAt)
     useProgress.getState().discardDraft(TICKET)
     const retake = useProgress.getState().startTicket(TICKET)
-    expect(retake.session).toEqual({ phase: 'explore', notes: [], answers: {}, severities: {} })
+    expect(retake.session).toEqual({ phase: 'intro', notes: [], answers: {}, severities: {} })
+  })
+
+  it('"Not now" on the intro drops the unstarted attempt and goes back to the Lab', async () => {
+    open()
+    await screen.findByRole('heading', { name: ticket.title, level: 2 }, { timeout: 5000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Not now, back to the Lab' }))
+    await screen.findByRole('link', { name: `${TICKET}: ${ticket.title}` })
+    expect(draft()).toBeUndefined()
+    // The Lab board marks it as a checkpoint with an effort estimate.
+    const card = screen.getByRole('link', { name: `${TICKET}: ${ticket.title}` })
+    expect(within(card).getByText(/Checkpoint 1 · Modules 1–4/)).toBeTruthy()
+    expect(within(card).getByText(/45–60 min · several bugs/)).toBeTruthy()
+  }, 20000)
+
+  it('submitting the checkpoint earns its badge', () => {
+    const attempt: Attempt = { ticketId: TICKET, verdict: null, reports: [], hintsUsed: 0, score: 0, breakdown: {}, timestamp: '2026-12-29T10:00:00.000Z' }
+    expect(earnedBadges(useProgress.getState())).not.toContain('checkpoint-1')
+    useProgress.getState().submitAttempt(attempt)
+    expect(useProgress.getState().badges).toContain('checkpoint-1')
+  })
+
+  it('bugs found in an exploratory lab count for First Bug and Boundary Hunter', () => {
+    const sl2 = ticket.answerKey.bugs.find((b) => b.flagId === 'SL2')!
+    const report = { id: 'r1', title: 'Cart accepts negative quantities', steps: ['a', 'b'], expected: 'x', actual: 'y', severity: 'Critical' as const, priority: 'P1' as const, category: sl2.category, area: sl2.area }
+    const attempt: Attempt = { ticketId: TICKET, verdict: null, reports: [report], hintsUsed: 0, score: 0, breakdown: {}, timestamp: '2026-12-29T10:00:00.000Z' }
+    useProgress.setState({ ticketAttempts: { [TICKET]: [attempt] } })
+    expect(earnedBadges(useProgress.getState())).toContain('first-bug')
   })
 
   it('the debrief questions are valid and the right answers score 100', () => {

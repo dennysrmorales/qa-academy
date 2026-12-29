@@ -6,7 +6,7 @@ import { isCorrect } from '../../components/QuestionView'
 export const isSessionTicket = (t: Ticket) => t.type === 'exploratory' && !!t.debrief?.length
 
 export const newSession = (): ExploreSession => ({
-  phase: 'explore',
+  phase: 'intro',
   notes: [],
   answers: {},
   severities: {},

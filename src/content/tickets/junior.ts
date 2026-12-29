@@ -367,6 +367,7 @@ export const JUNIOR_TICKETS: Ticket[] = [
     description:
       'Guided exploratory session in three parts.\n\n**Charter:** explore ShopLite\'s search, cart and order history, looking for problems a customer would notice.\n\nIdeas to try:\n- Search the way real customers type.\n- Try unusual quantities in the cart.\n- Change the cart and watch every number.\n- Place an order (test card 4242 4242 4242 4242) and look for it in Order history.\n\n**1. Explore (20 minutes).** Test, and jot down one short note per problem in Session notes. Don\'t write full reports yet. There is more than one problem. You can end the session early.\n\n**2. Debrief.** A few questions about how you tested, and a first-pass severity for each note.\n\n**3. Write-up (untimed).** Turn each note into a full bug report. The app stays open so you can reproduce and capture evidence, but reports come from your notes: the time for finding new bugs is over.',
     timeLimitMin: 20,
+    checkpoint: { number: 1, covers: 'Modules 1–4', effort: '45–60 min' },
     debrief: [
       {
         id: 'qa110-d1',
