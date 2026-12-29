@@ -24,7 +24,7 @@ export function checkContent(): string[] {
   expect('Mid tickets', TICKETS.filter((t) => t.tier === 'mid').length, 8)
   expect('Senior tickets', TICKETS.filter((t) => t.tier === 'senior').length, 6)
   expect('No-bug tickets', TICKETS.filter((t) => !t.answerKey.hasBug).length, 8)
-  expect('Badges', BADGES.length, 9)
+  expect('Badges', BADGES.length, 10)
   if (GLOSSARY.length < 60) err(`Glossary: expected at least 60 terms, found ${GLOSSARY.length}`)
   const widgets = LESSONS.filter((l) => l.widget).length
   if (widgets < 12) err(`Interactive widgets: expected at least 12, found ${widgets}`)

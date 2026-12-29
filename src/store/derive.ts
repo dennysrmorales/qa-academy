@@ -108,7 +108,8 @@ function foundFlags(p: Progress): Set<string> {
   const found = new Set<string>()
   for (const a of Object.values(p.ticketAttempts).flat()) {
     const t = TICKETS_BY_ID[a.ticketId]
-    if (!t || a.verdict === null) continue
+    if (!t) continue
+    // Exploratory attempts have no verdict (null); their reports always count. Other tickets only on "fail".
     if (t.type !== 'exploratory' && a.verdict !== 'fail') continue
     for (const m of matchReports(t, a.reports).matches) if (m.level === 'full' && !m.duplicate && m.flagId) found.add(m.flagId)
   }
@@ -139,6 +140,9 @@ export function earnedBadges(p: Progress): string[] {
       break
     }
   }
+
+  // Checkpoint badges: submit any attempt at the checkpoint ticket.
+  for (const t of TICKETS) if (t.checkpoint && (p.ticketAttempts[t.id]?.length ?? 0) > 0) earned.push(`checkpoint-${t.checkpoint.number}`)
 
   const apiTickets = TICKETS.filter((t) => t.type === 'api')
   if (apiTickets.length && apiTickets.every((t) => (bestTicket(p, t.id) ?? 0) >= 90)) earned.push('api-ninja')

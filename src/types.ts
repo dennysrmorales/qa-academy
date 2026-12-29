@@ -175,6 +175,14 @@ export type Ticket = {
    * write-up that turns the notes into bug reports. The questions must not give away planted bugs.
    */
   debrief?: Question[]
+  /** A checkpoint lab: a longer session that pulls several modules together. Shown on the Lab board and the intro screen. */
+  checkpoint?: {
+    number: number
+    /** What it covers, e.g. "Modules 1–4". */
+    covers: string
+    /** Honest effort estimate, e.g. "45–60 min". */
+    effort: string
+  }
   environment: string
   build: string
   priority: Priority
@@ -228,7 +236,8 @@ export type SessionNote = {
   evidence?: Evidence
 }
 
-export type SessionPhase = 'explore' | 'debrief' | 'writeup'
+/** 'intro': opened but not started; the timer starts when the learner clicks Start session. */
+export type SessionPhase = 'intro' | 'explore' | 'debrief' | 'writeup'
 
 /** A three-part exploratory session (see Ticket.debrief). */
 export type ExploreSession = {

@@ -17,7 +17,15 @@ function TicketCard({ t }: { t: Ticket }) {
   const best = bestTicket(p, t.id)
   const status = ticketStatus(p, t.id)
   const inner = (
-    <div className={`rounded-lg border bg-white p-3 shadow-sm transition ${lock.unlocked ? 'border-slate-200 hover:border-brand-300 hover:shadow' : 'border-dashed border-slate-300 bg-slate-50'}`}>
+    <div
+      className={`rounded-lg border bg-white p-3 shadow-sm transition ${lock.unlocked ? (t.checkpoint ? 'border-brand-300 ring-1 ring-brand-200 hover:shadow' : 'border-slate-200 hover:border-brand-300 hover:shadow') : 'border-dashed border-slate-300 bg-slate-50'}`}
+    >
+      {t.checkpoint && (
+        <p className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <Pill color="blue">🏁 Checkpoint {t.checkpoint.number} · {t.checkpoint.covers}</Pill>
+          <span className="text-slate-600">~{t.checkpoint.effort} · several bugs to find and write up</span>
+        </p>
+      )}
       <div className="flex items-center gap-2 text-xs">
         <span className="font-mono font-semibold text-slate-500">{t.id}</span>
         <Pill color={PRIORITY_COLOR[t.priority]}>{t.priority}</Pill>

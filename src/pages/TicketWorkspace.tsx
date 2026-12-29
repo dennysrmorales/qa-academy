@@ -1,7 +1,7 @@
 // The Lab workspace: ticket (left) · staging app (middle) · tools (right).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import type { AppId, Attempt, Ticket, TicketDraft } from '../types'
+import type { AppId, Attempt, SessionPhase, Ticket, TicketDraft } from '../types'
 import { TICKETS_BY_ID } from '../content'
 import { BADGES } from '../content/badges'
 import { APPS } from '../apps/registry'
@@ -22,8 +22,8 @@ import { Button, EmptyState } from '../components/ui'
 import { toast } from '../components/Toasts'
 import { captureFrame, uploadScreenshot } from '../lab/evidence/screenshots'
 import { debriefScore, draftSession, isSessionTicket } from '../lab/session/session'
-import { DebriefView, NotesTab } from '../lab/session/SessionPanels'
-import { endSession } from '../lab/session/actions'
+import { DebriefView, IntroView, NotesTab } from '../lab/session/SessionPanels'
+import { endSession, startSession } from '../lab/session/actions'
 import { missingForGrading } from '../lab/workspace/reportChecks'
 
 export function TicketWorkspace() {
@@ -138,6 +138,7 @@ function WorkspaceLayout({ ticket, draft, attemptNo, readOnly }: { ticket: Ticke
   const right = useResizable(400, 300, 640, -1)
   const [submitOpen, setSubmitOpen] = useState(false)
   const submit = useSubmit(ticket, attemptNo)
+  const navigate = useNavigate()
   const session = readOnly ? null : draftSession(ticket, draft)
   const phase = session?.phase
 
@@ -154,16 +155,21 @@ function WorkspaceLayout({ ticket, draft, attemptNo, readOnly }: { ticket: Ticke
         ) : (
           <div className="ml-auto flex items-center gap-3">
             {draft.revisedFrom && <span className="text-xs text-slate-500">Revising attempt {draft.revisedFrom}</span>}
-            {session && <PhaseSteps phase={session.phase} />}
+            {phase === 'intro' && <span className="text-xs text-slate-600">Not started · the timer starts when you click Start session</span>}
+            {session && phase !== 'intro' && <PhaseSteps phase={session.phase} />}
             {/* Session tickets time only the explore phase, and end it instead of submitting. A session
                 ticket started before sessions existed (no session in its draft) carries on untimed. */}
             {ticket.timeLimitMin && !isSessionTicket(ticket) && <Timer ticket={ticket} draft={draft} onExpire={() => submit(true)} />}
             {ticket.timeLimitMin && phase === 'explore' && (
               <Timer ticket={ticket} draft={draft} onExpire={() => endSession(ticket.id)} warning="Your session ends when the timer reaches zero. Your notes are kept." />
             )}
-            {attemptNo > 0 && <DiscardButton ticket={ticket} />}
-            {phase !== 'debrief' && <ResetButton />}
-            {phase === 'explore' ? <EndSessionButton ticket={ticket} /> : phase === 'debrief' ? null : <Button onClick={() => setSubmitOpen(true)}>Submit</Button>}
+            {attemptNo > 0 && phase !== 'intro' && <DiscardButton ticket={ticket} />}
+            {phase !== 'debrief' && phase !== 'intro' && <ResetButton />}
+            {phase === 'explore' ? (
+              <EndSessionButton ticket={ticket} />
+            ) : phase === 'debrief' || phase === 'intro' ? null : (
+              <Button onClick={() => setSubmitOpen(true)}>Submit</Button>
+            )}
           </div>
         )}
       </div>
@@ -182,6 +188,20 @@ function WorkspaceLayout({ ticket, draft, attemptNo, readOnly }: { ticket: Ticke
           <TicketPanel ticket={ticket} draft={draft} readOnly={readOnly} />
         </aside>
         <Divider label="Resize ticket panel" handle={left.handle} />
+        {phase === 'intro' ? (
+          <div className="min-w-0 flex-1 overflow-auto">
+            <IntroView
+              ticket={ticket}
+              onStart={() => startSession(ticket.id)}
+              onLeave={() => {
+                // Nothing has happened yet: drop the unstarted attempt, so the ticket keeps its status.
+                useProgress.getState().discardDraft(ticket.id)
+                navigate('/lab')
+              }}
+            />
+          </div>
+        ) : (
+          <>
         <main aria-label="Staging app" className="flex min-h-[28rem] min-w-0 flex-1 flex-col p-2">
           <AppArea ticket={ticket} readOnly={readOnly} />
         </main>
@@ -191,6 +211,8 @@ function WorkspaceLayout({ ticket, draft, attemptNo, readOnly }: { ticket: Ticke
             <ToolsPanel ticket={ticket} draft={draft} readOnly={readOnly} />
           </div>
         </aside>
+          </>
+        )}
       </div>
       )}
       {submitOpen && !readOnly && <SubmitDialog ticket={ticket} draft={draft} onCancel={() => setSubmitOpen(false)} onSubmit={() => submit(false)} />}
@@ -199,7 +221,7 @@ function WorkspaceLayout({ ticket, draft, attemptNo, readOnly }: { ticket: Ticke
 }
 
 /** Where a three-part session is: explore -> debrief -> write-up. */
-function PhaseSteps({ phase }: { phase: 'explore' | 'debrief' | 'writeup' }) {
+function PhaseSteps({ phase }: { phase: SessionPhase }) {
   const steps = [
     { id: 'explore', label: '1 Explore' },
     { id: 'debrief', label: '2 Debrief' },

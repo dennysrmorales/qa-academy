@@ -8,6 +8,7 @@ export const BADGES: Badge[] = [
   { id: 'sql-sleuth', name: 'SQL Sleuth', description: 'Finish all SQL playground challenges and both DB check tickets', icon: '🔎' },
   { id: 'boundary-hunter', name: 'Boundary Hunter', description: 'Find BL1 (full-balance transfer) and SL2 (zero quantity)', icon: '🎯' },
   { id: 'reopened', name: 'Reopened', description: "Correctly reopen 3 'fixed' bugs", icon: '🔁' },
+  { id: 'checkpoint-1', name: 'Checkpoint 1 Cleared', description: 'Finish Checkpoint 1 (QA-110), the Modules 1–4 exploratory session', icon: '🏁' },
   { id: 'automation-reader', name: 'Automation Reader', description: 'Pass module 9 with 90% or more', icon: '🤖' },
   { id: 'graduate', name: 'Graduate', description: 'Pass all modules and average 70+ across all 24 tickets', icon: '🎓' },
 ]
