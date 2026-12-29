@@ -21,6 +21,10 @@ import { useProgress } from '../store/progress'
 import { Button, EmptyState } from '../components/ui'
 import { toast } from '../components/Toasts'
 import { captureFrame, uploadScreenshot } from '../lab/evidence/screenshots'
+import { debriefScore, draftSession, isSessionTicket } from '../lab/session/session'
+import { DebriefView, NotesTab } from '../lab/session/SessionPanels'
+import { endSession } from '../lab/session/actions'
+import { missingForGrading } from '../lab/workspace/reportChecks'
 
 export function TicketWorkspace() {
   const { ticketId = '' } = useParams()
@@ -51,7 +55,16 @@ export function TicketWorkspace() {
 
 /** A submitted attempt in the shape the workspace panels read. */
 function attemptAsDraft(a: Attempt): TicketDraft {
-  return { ticketId: a.ticketId, startedAt: a.timestamp, verdict: a.verdict, reports: a.reports, criteria: a.criteria ?? {}, hintsUsed: a.hintsUsed, revisedFrom: a.revisedFrom }
+  return {
+    ticketId: a.ticketId,
+    startedAt: a.timestamp,
+    verdict: a.verdict,
+    reports: a.reports,
+    criteria: a.criteria ?? {},
+    hintsUsed: a.hintsUsed,
+    revisedFrom: a.revisedFrom,
+    ...(a.session ? { session: a.session } : {}),
+  }
 }
 
 function Workspace({ ticket }: { ticket: Ticket }) {
@@ -125,6 +138,8 @@ function WorkspaceLayout({ ticket, draft, attemptNo, readOnly }: { ticket: Ticke
   const right = useResizable(400, 300, 640, -1)
   const [submitOpen, setSubmitOpen] = useState(false)
   const submit = useSubmit(ticket, attemptNo)
+  const session = readOnly ? null : draftSession(ticket, draft)
+  const phase = session?.phase
 
   return (
     <div className="flex -mx-3 -my-3 h-[calc(100vh-3.5rem)] flex-col">
@@ -139,14 +154,25 @@ function WorkspaceLayout({ ticket, draft, attemptNo, readOnly }: { ticket: Ticke
         ) : (
           <div className="ml-auto flex items-center gap-3">
             {draft.revisedFrom && <span className="text-xs text-slate-500">Revising attempt {draft.revisedFrom}</span>}
-            {ticket.timeLimitMin && <Timer ticket={ticket} draft={draft} onExpire={() => submit(true)} />}
+            {session && <PhaseSteps phase={session.phase} />}
+            {/* Session tickets time only the explore phase, and end it instead of submitting. A session
+                ticket started before sessions existed (no session in its draft) carries on untimed. */}
+            {ticket.timeLimitMin && !isSessionTicket(ticket) && <Timer ticket={ticket} draft={draft} onExpire={() => submit(true)} />}
+            {ticket.timeLimitMin && phase === 'explore' && (
+              <Timer ticket={ticket} draft={draft} onExpire={() => endSession(ticket.id)} warning="Your session ends when the timer reaches zero. Your notes are kept." />
+            )}
             {attemptNo > 0 && <DiscardButton ticket={ticket} />}
-            <ResetButton />
-            <Button onClick={() => setSubmitOpen(true)}>Submit</Button>
+            {phase !== 'debrief' && <ResetButton />}
+            {phase === 'explore' ? <EndSessionButton ticket={ticket} /> : phase === 'debrief' ? null : <Button onClick={() => setSubmitOpen(true)}>Submit</Button>}
           </div>
         )}
       </div>
       {readOnly && <ViewModeBanner ticket={ticket} draft={draft} attemptNo={attemptNo} />}
+      {session && phase === 'debrief' ? (
+        <div className="flex min-h-0 flex-1 overflow-auto bg-slate-50">
+          <DebriefView ticket={ticket} draft={draft} session={session} />
+        </div>
+      ) : (
       <div className="flex min-h-0 flex-1 flex-col gap-0 bg-slate-50 lg:flex-row">
         <aside
           aria-label="Ticket"
@@ -166,9 +192,53 @@ function WorkspaceLayout({ ticket, draft, attemptNo, readOnly }: { ticket: Ticke
           </div>
         </aside>
       </div>
+      )}
       {submitOpen && !readOnly && <SubmitDialog ticket={ticket} draft={draft} onCancel={() => setSubmitOpen(false)} onSubmit={() => submit(false)} />}
     </div>
   )
+}
+
+/** Where a three-part session is: explore -> debrief -> write-up. */
+function PhaseSteps({ phase }: { phase: 'explore' | 'debrief' | 'writeup' }) {
+  const steps = [
+    { id: 'explore', label: '1 Explore' },
+    { id: 'debrief', label: '2 Debrief' },
+    { id: 'writeup', label: '3 Write-up' },
+  ] as const
+  const at = steps.findIndex((s) => s.id === phase)
+  return (
+    <ol aria-label="Session progress" className="flex items-center gap-1 text-xs">
+      {steps.map((s, i) => (
+        <li
+          key={s.id}
+          aria-current={i === at ? 'step' : undefined}
+          className={`rounded-full px-2 py-0.5 ${i === at ? 'bg-brand-600 font-semibold text-white' : i < at ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}
+        >
+          {i < at ? '✓ ' : ''}
+          {s.label}
+          {s.id === 'writeup' && i === at ? ' · untimed' : ''}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** Finish the timed part early. */
+function EndSessionButton({ ticket }: { ticket: Ticket }) {
+  const [confirming, setConfirming] = useState(false)
+  if (confirming)
+    return (
+      <span className="flex items-center gap-2 text-xs">
+        End the session? Your notes will be locked.
+        <Button size="sm" onClick={() => endSession(ticket.id)}>
+          End session
+        </Button>
+        <button type="button" className="underline" onClick={() => setConfirming(false)}>
+          Cancel
+        </button>
+      </span>
+    )
+  return <Button onClick={() => setConfirming(true)}>End session</Button>
 }
 
 /** Header buttons for a finished ticket opened read-only. */
@@ -408,8 +478,10 @@ function AppArea({ ticket, readOnly }: { ticket: Ticket; readOnly: boolean }) {
 function ToolsPanel({ ticket, draft, readOnly }: { ticket: Ticket; draft: TicketDraft; readOnly: boolean }) {
   const tab = useWorkspace((s) => s.toolTab)
   const setTab = useWorkspace((s) => s.setToolTab)
+  const session = readOnly ? null : draftSession(ticket, draft)
+  const exploring = session?.phase === 'explore'
   const tabs: { id: ToolTab; label: string }[] = [
-    { id: 'report', label: ticket.type === 'exploratory' ? 'Bug reports' : 'Verdict & reports' },
+    { id: 'report', label: exploring ? 'Session notes' : ticket.type === 'exploratory' ? 'Bug reports' : 'Verdict & reports' },
     ...(ticket.type === 'feature' ? [{ id: 'checklist' as const, label: 'Checklist' }] : []),
     // Live tools have nothing to show for a finished ticket (and are locked), so view mode hides them.
     ...(readOnly
@@ -436,7 +508,8 @@ function ToolsPanel({ ticket, draft, readOnly }: { ticket: Ticket; draft: Ticket
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        {(tab === 'report' || (readOnly && tab !== 'checklist')) && <ReportsTab ticket={ticket} draft={draft} readOnly={readOnly} />}
+        {(tab === 'report' || (readOnly && tab !== 'checklist')) &&
+          (exploring && session ? <NotesTab ticket={ticket} session={session} /> : <ReportsTab ticket={ticket} draft={draft} readOnly={readOnly} />)}
         {tab === 'checklist' && <Checklist ticket={ticket} draft={draft} readOnly={readOnly} />}
         {!readOnly && tab === 'network' && <NetworkPanel />}
         {!readOnly && tab === 'db' && <DbViewer appIds={ticket.appIds} />}
@@ -445,7 +518,7 @@ function ToolsPanel({ ticket, draft, readOnly }: { ticket: Ticket; draft: Ticket
   )
 }
 
-function Timer({ ticket, draft, onExpire }: { ticket: Ticket; draft: TicketDraft; onExpire(): void }) {
+function Timer({ ticket, draft, onExpire, warning = 'Your session submits automatically when the timer reaches zero.' }: { ticket: Ticket; draft: TicketDraft; onExpire(): void; warning?: string }) {
   const deadline = new Date(draft.startedAt).getTime() + (ticket.timeLimitMin ?? 0) * 60_000
   const [now, setNow] = useState(() => Date.now())
   const warned = useRef(false)
@@ -458,13 +531,13 @@ function Timer({ ticket, draft, onExpire }: { ticket: Ticket; draft: TicketDraft
   useEffect(() => {
     if (left <= 120_000 && left > 0 && !warned.current) {
       warned.current = true
-      toast({ icon: '⏱', title: '2 minutes left', body: 'Your session submits automatically when the timer reaches zero.' })
+      toast({ icon: '⏱', title: '2 minutes left', body: warning })
     }
     if (left === 0 && !expired.current) {
       expired.current = true
       onExpire()
     }
-  }, [left, onExpire])
+  }, [left, onExpire, warning])
   const m = Math.floor(left / 60_000)
   const s = Math.floor((left % 60_000) / 1000)
   return (
@@ -497,6 +570,12 @@ function useSubmit(ticket: Ticket, attemptNo: number) {
         timestamp: new Date().toISOString(),
         timedOut,
         ...(draft.revisedFrom ? { revisedFrom: draft.revisedFrom } : {}),
+        ...(draft.session
+          ? {
+              session: { ...draft.session, startedAt: draft.session.startedAt ?? draft.startedAt },
+              debriefScore: debriefScore(ticket, draft.session.answers),
+            }
+          : {}),
       })
       for (const id of newBadges) {
         const b = BADGES.find((x) => x.id === id)
@@ -516,6 +595,18 @@ function SubmitDialog({ ticket, draft, onCancel, onSubmit }: { ticket: Ticket; d
   if (!exploratory && draft.verdict === 'fail' && draft.reports.length === 0) problems.push('A "fail" verdict needs at least one bug report.')
   const warnings: string[] = []
   if (exploratory && draft.reports.length === 0) warnings.push("You haven't filed any bug reports.")
+  {
+    const sent = exploratory || draft.verdict === 'fail' ? draft.reports : []
+    const ungradable = sent.filter((r) => missingForGrading(r).length).length
+    if (ungradable)
+      warnings.push(
+        `${ungradable} report${ungradable === 1 ? ' is' : 's are'} missing a category or affected area. ${ungradable === 1 ? "It can't" : "They can't"} match a bug and will count against your score.`,
+      )
+  }
+  if (draft.session) {
+    const unwritten = draft.session.notes.filter((n) => !draft.reports.some((r) => r.noteId === n.id)).length
+    if (unwritten) warnings.push(`${unwritten} note${unwritten === 1 ? ' has' : 's have'} no bug report yet. Only reports are graded.`)
+  }
   if (ticket.type === 'feature') {
     const unmarked = (ticket.acceptanceCriteria ?? []).filter((_, i) => (draft.criteria[String(i)] ?? 'untested') === 'untested').length
     if (unmarked) warnings.push(`${unmarked} acceptance criteri${unmarked === 1 ? 'on is' : 'a are'} not marked (−5 points each).`)

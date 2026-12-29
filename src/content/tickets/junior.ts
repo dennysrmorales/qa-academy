@@ -365,8 +365,65 @@ export const JUNIOR_TICKETS: Ticket[] = [
     title: 'Explore the cart and orders',
     reporter: 'Ana (QA Lead)',
     description:
-      'Guided exploratory session, 20 minutes.\n\n**Charter:** explore ShopLite\'s search, cart and order history, looking for problems a customer would notice.\n\nIdeas to try:\n- Search the way real customers type.\n- Try unusual quantities in the cart.\n- Change the cart and watch every number.\n- Place an order (test card 4242 4242 4242 4242) and look for it in Order history.\n\nFile one bug report per problem. There is more than one. You can submit early.',
+      'Guided exploratory session in three parts.\n\n**Charter:** explore ShopLite\'s search, cart and order history, looking for problems a customer would notice.\n\nIdeas to try:\n- Search the way real customers type.\n- Try unusual quantities in the cart.\n- Change the cart and watch every number.\n- Place an order (test card 4242 4242 4242 4242) and look for it in Order history.\n\n**1. Explore (20 minutes).** Test, and jot down one short note per problem in Session notes. Don\'t write full reports yet. There is more than one problem. You can end the session early.\n\n**2. Debrief.** A few questions about how you tested, and a first-pass severity for each note.\n\n**3. Write-up (untimed).** Turn each note into a full bug report. The app stays open so you can reproduce and capture evidence, but reports come from your notes: the time for finding new bugs is over.',
     timeLimitMin: 20,
+    debrief: [
+      {
+        id: 'qa110-d1',
+        type: 'multi',
+        prompt: 'The charter said "search the way real customers type". Which searches test that idea?',
+        options: ['All lower case, e.g. "desk lamp"', 'Part of a name, e.g. "lamp"', 'Extra spaces before or after the words', 'Only the exact product name, copied from the page'],
+        answer: [0, 1, 2],
+        explanation:
+          'Customers rarely type a product name exactly as it is written. Lower case, partial words and stray spaces are how real people search. Copying the exact name only proves the easiest case works.',
+      },
+      {
+        id: 'qa110-d2',
+        type: 'multi',
+        prompt: 'The cart allows quantities from 1 to 20. Which values are the most useful to try? (boundary value analysis)',
+        options: ['0', '1', '20', '21', '10', 'A negative number, e.g. -1'],
+        answer: [0, 1, 2, 3, 5],
+        explanation:
+          'Bugs cluster at the edges: test each limit (1 and 20) and the value just outside it (0 and 21), plus clearly invalid input such as negatives. A middle value like 10 behaves like every other valid value, so it tells you little.',
+      },
+      {
+        id: 'qa110-d3',
+        type: 'multi',
+        prompt: '"Change the cart and watch every number." After you change the cart, where should you check the totals?',
+        options: ['On screen, straight away', 'After reloading the page', 'In the response of the request in the Network tab', 'Nowhere else: if the screen looks right, it is right'],
+        answer: [0, 1, 2],
+        explanation:
+          'The screen, the page after a reload and the API response can disagree. Comparing all three shows whether a problem is only on screen (the UI) or in the data itself (the API or database), which is exactly what a developer needs to know.',
+      },
+      {
+        id: 'qa110-d4',
+        type: 'single',
+        prompt: 'You place an order. What is the best way to check it was saved properly?',
+        options: [
+          'The confirmation page appeared, so it was saved',
+          'Open Order history and check the new order is listed with the right items, total and count',
+          'Place the same order again to see if it works twice',
+          "Ask a developer to check the database",
+        ],
+        answer: 1,
+        explanation:
+          'A confirmation page only shows that the request was sent. Follow the data to where the customer will look for it later (Order history), and check every detail: that it is there, the items, the total and the number of orders.',
+      },
+      {
+        id: 'qa110-d5',
+        type: 'single',
+        prompt: 'With 3 minutes left you see a total that looks wrong, but you are not sure how you caused it. What is the best move?',
+        options: [
+          'Spend the 3 minutes writing a full bug report',
+          'Ignore it, because you cannot reproduce it yet',
+          'Write a short note of what you saw and what you had just done, then keep exploring; reproduce it during the write-up',
+          'End the session straight away',
+        ],
+        answer: 2,
+        explanation:
+          'During a time-boxed session, capture the finding quickly and keep testing. A short note with what you saw and what you had just done is enough to reproduce it later. Full reports are written afterwards.',
+      },
+    ],
     environment: ENV,
     build: 'ShopLite 2.3.1',
     priority: 'P2',

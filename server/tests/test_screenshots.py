@@ -192,6 +192,21 @@ def test_a_screenshot_shared_by_a_revision_stays_while_either_uses_it(client: Te
     assert [s["id"] for s in client.get("/api/screenshots").json()] == [a]
 
 
+def test_screenshots_on_session_notes_are_kept(client: TestClient, no_grace: None) -> None:
+    """Exploratory session notes (in a draft, then in a submitted attempt) keep their screenshots."""
+    in_draft_note, in_attempt_note, unused = shot_id(client), shot_id(client), shot_id(client)
+    p = copy.deepcopy(sample_progress())
+    p["drafts"]["QA-109"]["session"] = {"phase": "explore", "answers": {}, "severities": {},
+                                        "notes": [{"id": "n1", "text": "qty -7 accepted", "screenshots": [{"id": in_draft_note, "caption": ""}]}]}
+    p["ticketAttempts"]["QA-106"][0]["session"] = {"phase": "writeup", "answers": {}, "severities": {},
+                                                   "notes": [{"id": "n2", "text": "search misses", "screenshots": [{"id": in_attempt_note, "caption": ""}]}]}
+    save(client, p, 0)
+    assert {s["id"] for s in client.get("/api/screenshots").json()} == {in_draft_note, in_attempt_note}
+    assert unused not in {s["id"] for s in client.get("/api/screenshots").json()}
+    # The attempt's session round-trips untouched.
+    assert client.get("/api/progress").json()["progress"]["ticketAttempts"]["QA-106"][0]["session"]["notes"][0]["id"] == "n2"
+
+
 def test_fresh_uploads_get_a_grace_period(client: TestClient) -> None:
     a = shot_id(client)  # uploaded, but the draft that uses it hasn't been saved yet
     save(client, sample_progress(), 0)

@@ -12,6 +12,11 @@ import { useWorkspace } from './workspaceStore'
 import { toast } from '../../components/Toasts'
 import { ScreenshotGallery } from '../evidence/ScreenshotGallery'
 import { MAX_SHOTS_PER_REPORT, fileToWebp, uploadScreenshot, withScreenshots } from '../evidence/screenshots'
+import { draftSession } from '../session/session'
+import { NotesList, PinnedNote, WriteupNotes } from '../session/SessionPanels'
+import { pasteSteps } from './steps'
+import { listWords, missingForGrading } from './reportChecks'
+import { DraftPill } from './DraftPill'
 
 /** Add screenshots to a report, up to the limit. Says so when some didn't fit. */
 function addShots(r: BugReport, shots: Screenshot[]): BugReport {
@@ -57,14 +62,22 @@ export function ReportsTab({ ticket, draft, readOnly = false }: { ticket: Ticket
   const [editing, setEditing] = useState<BugReport | null>(null)
   const exploratory = ticket.type === 'exploratory'
   const needsReports = exploratory || draft.verdict === 'fail'
+  // In a session's write-up, reports only come from notes, so nothing may start a report by itself.
+  const session = readOnly ? null : draftSession(ticket, draft)
+  const fromNotesOnly = !!session
 
   // Evidence picked in the Network panel or DB viewer goes into the open report, or a new one.
   useEffect(() => {
     if (!pending) return
+    if (fromNotesOnly && !editing) {
+      takeEvidence()
+      toast({ icon: '📎', title: 'Open a report first', body: 'Choose "Write bug report" or "Edit report" on a note, then attach the evidence.' })
+      return
+    }
     const ev = takeEvidence()
     if (!ev) return
     setEditing((cur) => ({ ...(cur ?? newReport(ticket)), evidence: ev }))
-  }, [pending, takeEvidence, ticket])
+  }, [pending, takeEvidence, ticket, fromNotesOnly, editing])
 
   // A screenshot captured from the app area with no report open starts a new report.
   // (With a report open, the form picks it up itself.)
@@ -73,8 +86,13 @@ export function ReportsTab({ ticket, draft, readOnly = false }: { ticket: Ticket
   useEffect(() => {
     if (editing || readOnly || pendingShots.length === 0) return
     const shots = takeShots()
-    if (shots.length) setEditing(addShots(newReport(ticket), shots))
-  }, [editing, readOnly, pendingShots, takeShots, ticket])
+    if (!shots.length) return
+    if (fromNotesOnly) {
+      toast({ icon: '📷', title: 'Open a report first', body: 'Choose "Write bug report" or "Edit report" on a note, then capture again. Screenshots taken with a report open go straight into it.' })
+      return
+    }
+    setEditing(addShots(newReport(ticket), shots))
+  }, [editing, readOnly, pendingShots, takeShots, ticket, fromNotesOnly])
 
   const saveReport = (r: BugReport) => {
     const exists = draft.reports.some((x) => x.id === r.id)
@@ -86,7 +104,44 @@ export function ReportsTab({ ticket, draft, readOnly = false }: { ticket: Ticket
   if (readOnly) return <SubmittedAnswers ticket={ticket} draft={draft} />
 
   if (editing) {
-    return <BugReportForm ticket={ticket} initial={editing} onSave={saveReport} onCancel={() => setEditing(null)} />
+    const noteIndex = session && editing.noteId ? session.notes.findIndex((n) => n.id === editing.noteId) : -1
+    const note = noteIndex >= 0 ? session!.notes[noteIndex] : null
+    return (
+      <>
+        {note && <PinnedNote note={note} index={noteIndex} severity={session!.severities[note.id]} />}
+        <BugReportForm ticket={ticket} initial={editing} onSave={saveReport} onCancel={() => setEditing(null)} />
+      </>
+    )
+  }
+
+  if (session) {
+    const loose = draft.reports.filter((r) => !r.noteId || !session.notes.some((n) => n.id === r.noteId))
+    return (
+      <div className="space-y-4 p-3 text-sm">
+        <WriteupNotes session={session} reports={draft.reports} onWrite={setEditing} onEdit={setEditing} onDelete={(r) => deleteReport(r.id)} />
+        {loose.length > 0 && (
+          <section>
+            <h3 className="mb-2 font-semibold text-slate-900">Other reports</h3>
+            <ul className="space-y-2">
+              {loose.map((r) => (
+                <li key={r.id} className="rounded-lg border border-slate-200 bg-white p-2.5">
+                  <p className="font-medium text-slate-900">{r.title || 'Untitled report'}</p>
+                  <DraftPill r={r} />
+                  <div className="mt-2 flex gap-3 text-xs">
+                    <button type="button" className="text-brand-700 underline" onClick={() => setEditing(r)}>
+                      Edit
+                    </button>
+                    <button type="button" className="text-rose-700 underline" onClick={() => deleteReport(r.id)}>
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    )
   }
 
   return (
@@ -132,6 +187,7 @@ export function ReportsTab({ ticket, draft, readOnly = false }: { ticket: Ticket
                 {i + 1}. {r.title || <span className="text-slate-400 italic">Untitled report</span>}
               </p>
               <div className="mt-1 flex flex-wrap gap-1">
+                <DraftPill r={r} />
                 {r.category && <Pill>{r.category}</Pill>}
                 {r.area && <Pill color="blue">{r.area}</Pill>}
                 {r.severity && <Pill color="amber">{r.severity}</Pill>}
@@ -168,6 +224,12 @@ function SubmittedAnswers({ ticket, draft }: { ticket: Ticket; draft: TicketDraf
         <section>
           <h3 className="mb-2 font-semibold text-slate-900">1. Your verdict</h3>
           <p className="rounded-lg border border-brand-500 bg-brand-50 p-2 font-medium text-slate-900">{verdict?.label ?? 'No verdict'}</p>
+        </section>
+      )}
+      {draft.session && (
+        <section>
+          <h3 className="mb-2 font-semibold text-slate-900">Session notes</h3>
+          <NotesList notes={draft.session.notes} />
         </section>
       )}
       <section>
@@ -278,7 +340,9 @@ function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; 
   const env = `${ticket.appIds.map((a) => APP_NAMES[a]).join(' + ')} · ${ticket.environment} · ${ticket.build}`
   const areas = ticket.appIds.length > 1 ? ticket.appIds.flatMap((a) => APP_AREAS[a].map((x) => ({ value: x, label: `${APP_NAMES[a]}: ${x}` }))) : APP_AREAS[ticket.appIds[0]].map((x) => ({ value: x, label: x }))
 
-  const missing = [!r.title.trim() && 'title', !r.category && 'category', !r.area && 'affected area'].filter(Boolean) as string[]
+  // Only a title is needed to save. Category and area are needed for grading: flagged, not required.
+  const missing = r.title.trim() ? [] : ['title']
+  const forGrading = missingForGrading(r)
   const field = 'w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm'
   const label = 'mb-1 block text-xs font-medium text-slate-700'
 
@@ -306,7 +370,10 @@ function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; 
       onSubmit={(e) => {
         e.preventDefault()
         setAttempted(true)
-        if (missing.length === 0) onSave({ ...r, steps: r.steps.map((s) => s.trim()).filter(Boolean) })
+        if (missing.length) return
+        onSave({ ...r, steps: r.steps.map((s) => s.trim()).filter(Boolean) })
+        if (forGrading.length)
+          toast({ icon: '📝', title: 'Saved as a draft', body: `It still needs a ${listWords(forGrading)} before it can be graded.` })
       }}
     >
       <h3 className="font-semibold text-slate-900">Bug report</h3>
@@ -321,7 +388,9 @@ function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; 
         <p className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600">{env}</p>
       </div>
       <fieldset>
-        <legend className={label}>Steps to reproduce</legend>
+        <legend className={label}>
+          Steps to reproduce <span className="font-normal text-slate-400">(tip: paste a whole list into a box to fill several steps)</span>
+        </legend>
         <ol className="space-y-1.5">
           {r.steps.map((s, i) => (
             <li key={i} className="flex items-center gap-1.5">
@@ -333,6 +402,13 @@ function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; 
                 id={`br-step-${i}`}
                 value={s}
                 onChange={(e) => set({ steps: r.steps.map((x, j) => (j === i ? e.target.value : x)) })}
+                onPaste={(e) => {
+                  // A pasted list becomes one step per line.
+                  const next = pasteSteps(r.steps, i, e.clipboardData.getData('text'))
+                  if (!next) return
+                  e.preventDefault()
+                  set({ steps: next })
+                }}
                 className={field}
               />
               {r.steps.length > 1 && (
@@ -507,7 +583,12 @@ function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; 
       </div>
       {attempted && missing.length > 0 && (
         <p role="alert" className="text-xs text-rose-700">
-          Please add: {missing.join(', ')}.
+          Please add a title to save the report.
+        </p>
+      )}
+      {forGrading.length > 0 && (
+        <p className="text-xs text-amber-800">
+          You can save now. Before you submit, add a {listWords(forGrading)}: grading matches your report to a bug using them.
         </p>
       )}
       <div className="flex gap-2 pt-1">
