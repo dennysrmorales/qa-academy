@@ -7,7 +7,7 @@ export const m4: Module = {
   title: 'Bugs and bug reports',
   summary: 'The bug life cycle, severity vs priority, writing reports developers love, and when it isn\'t a bug.',
   unlocksText: 'Customer-report tickets, exploratory sessions, and (with other modules) Mid tickets',
-  unlocksTickets: ['QA-109', 'QA-110', 'QA-204', 'QA-207', 'QA-208', 'QA-304'],
+  unlocksTickets: ['QA-109', 'QA-110', 'QA-204', 'QA-207', 'QA-111', 'QA-304'],
   lessons: [
     {
       id: '4.1',

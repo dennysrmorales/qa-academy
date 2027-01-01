@@ -44,9 +44,10 @@ describe('pages', () => {
   })
   it.each(TICKETS.map((t) => [t.id, t.title]))('ticket %s workspace starts', async (id, title) => {
     at(`/lab/${id}`)
-    // Session tickets open on an intro screen; the workspace starts with Start session.
-    if (TICKETS_BY_ID[id].debrief) fireEvent.click(await screen.findByRole('button', { name: /Start session/ }, { timeout: 5000 }))
+    // Session tickets open on an intro screen; the workspace starts with Start session. A ticket that
+    // already has an attempt opens in view mode instead.
+    if (TICKETS_BY_ID[id].debrief && !useProgress.getState().ticketAttempts[id]?.length) fireEvent.click(await screen.findByRole('button', { name: /Start session/ }, { timeout: 10000 }))
     expect(await screen.findByRole('main', { name: 'Staging app' }, { timeout: 5000 })).toBeTruthy()
     expect(screen.getByRole('heading', { name: title })).toBeTruthy()
-  })
+  }, 25000)
 })

@@ -7,6 +7,8 @@ export const TASKBOARD_FLAGS: BugFlag[] = [
   { id: 'TB4', appId: 'taskboard', description: 'Titles over 50 characters overflow and break the card layout', category: 'UI/Layout', area: 'Task card', layer: 'ui' },
   { id: 'TB5', appId: 'taskboard', description: 'Moving a task to Done is not saved; it jumps back after refresh', category: 'Data not saved', area: 'Drag and drop', layer: 'data' },
   { id: 'TB6', appId: 'taskboard', description: 'Pressing Cancel while editing still saves the changes', category: 'UI/State', area: 'Task edit', layer: 'ui' },
+  { id: 'TB7', appId: 'taskboard', description: 'The API accepts a task with an empty title (the form blocks it, the server does not)', category: 'Validation', area: 'Task create', layer: 'api' },
+  { id: 'TB8', appId: 'taskboard', description: 'GET /api/tasks/:id returns 200 with an empty body for a task that does not exist, instead of 404', category: 'Wrong status code', area: 'GET /api/tasks/:id', layer: 'api' },
 ]
 
 export const TASKBOARD_AREAS = [
@@ -18,6 +20,8 @@ export const TASKBOARD_AREAS = [
   'Drag and drop',
   'Overdue filter',
   'Archive',
+  'POST /api/tasks',
+  'GET /api/tasks/:id',
 ]
 
 export const TITLE_MAX = 50

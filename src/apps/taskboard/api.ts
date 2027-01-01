@@ -45,7 +45,8 @@ function archiveCutoff(clock: Clock) {
 
 function validateTitle(title: unknown, flags: FlagSet): string | null {
   const t = String(title ?? '').trim()
-  if (!t) return 'Title is required'
+  // TB7: the "title is required" rule exists only in the form; the server lets an empty title through.
+  if (!t && !flags.has('TB7')) return 'Title is required'
   // TB4: the 50-character limit is not enforced (200 is the column's hard limit).
   const max = flags.has('TB4') ? 200 : TITLE_MAX
   if (t.length > max) return `Title must be ${max} characters or fewer`
@@ -104,8 +105,10 @@ export const TASKBOARD_ROUTES: Route[] = [
   {
     method: 'GET',
     pattern: '/api/tasks/:id',
-    handler: ({ db, userId, params }) => {
+    handler: ({ db, flags, userId, params }) => {
       const r = one(db, 'SELECT * FROM tasks WHERE id = ? AND user_id = ?', [Number(params.id), userId!])
+      // TB8: a missing task answers 200 with an empty body instead of 404.
+      if (!r && flags.has('TB8')) return ok(null)
       return r ? ok(toDto(r)) : notFound('Task not found')
     },
   },

@@ -9,8 +9,9 @@ export const BADGES: Badge[] = [
   { id: 'boundary-hunter', name: 'Boundary Hunter', description: 'Find BL1 (full-balance transfer) and SL2 (zero quantity)', icon: '🎯' },
   { id: 'reopened', name: 'Reopened', description: "Correctly reopen 3 'fixed' bugs", icon: '🔁' },
   { id: 'checkpoint-1', name: 'Checkpoint 1 Cleared', description: 'Finish Checkpoint 1 (QA-110), the Modules 1–4 exploratory session', icon: '🏁' },
+  { id: 'checkpoint-2', name: 'Checkpoint 2 Cleared', description: 'Finish Checkpoint 2 (QA-208), the Modules 5–7 session that looks beneath the screen', icon: '🏁' },
   { id: 'automation-reader', name: 'Automation Reader', description: 'Pass module 9 with 90% or more', icon: '🤖' },
-  { id: 'graduate', name: 'Graduate', description: 'Pass all modules and average 70+ across all 24 tickets', icon: '🎓' },
+  { id: 'graduate', name: 'Graduate', description: 'Pass all modules and average 70+ across all 25 tickets', icon: '🎓' },
 ]
 
 export const BADGE_XP = 50

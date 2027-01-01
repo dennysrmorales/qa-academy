@@ -190,6 +190,11 @@ function TaskDialog({ dialog, onClose, onSaved, onDeleted }: { dialog: NonNullab
   const limitEnforced = !flags.has('TB4')
 
   const save = async () => {
+    // The form checks the title itself, so an empty title never reaches the server from here.
+    if (!title.trim()) {
+      setErrors({ title: 'Title is required' })
+      return
+    }
     const body = { title, description, dueDate: due || null }
     const r = editing ? await api('PATCH', `/api/tasks/${editing.id}`, body) : await api('POST', '/api/tasks', { ...body, status: dialog.mode === 'new' ? dialog.status : undefined })
     if (r.status < 300) onSaved(r.body as TaskDto)
