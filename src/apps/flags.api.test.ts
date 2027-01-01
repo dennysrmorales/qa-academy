@@ -189,6 +189,24 @@ describe('TaskBoard', () => {
   it('TB5 off: moving to Done is saved', async () => expect(await moveToDone([])).toEqual({ status: 200, stored: 'done' }))
   it('TB5 on: moving to Done answers 200 but is not saved', async () => expect(await moveToDone(['TB5'])).toEqual({ status: 200, stored: 'doing' }))
 
+  async function createEmpty(flags: string[]) {
+    const r = await rt(flags)
+    const res = await r.request('taskboard', 'POST', '/api/tasks', { title: '   ' })
+    return { status: res.status, stored: all(r.db, "SELECT id FROM tasks WHERE title = ''").length }
+  }
+  it('TB7 off: the API refuses an empty title with 400', async () => expect(await createEmpty([])).toEqual({ status: 400, stored: 0 }))
+  it('TB7 on: the API creates a task with an empty title (201)', async () => expect(await createEmpty(['TB7'])).toEqual({ status: 201, stored: 1 }))
+
+  async function getMissing(flags: string[]) {
+    const r = await rt(flags)
+    const real = one(r.db, 'SELECT id FROM tasks LIMIT 1')!
+    const found = await r.request('taskboard', 'GET', `/api/tasks/${real.id}`)
+    const missing = await r.request('taskboard', 'GET', '/api/tasks/9999')
+    return { found: found.status, missing: missing.status, body: missing.body }
+  }
+  it('TB8 off: a task that does not exist is 404', async () => expect(await getMissing([])).toMatchObject({ found: 200, missing: 404 }))
+  it('TB8 on: a task that does not exist is 200 with an empty body', async () => expect(await getMissing(['TB8'])).toEqual({ found: 200, missing: 200, body: null }))
+
   it('archive: done tasks older than 30 days are hidden from the board', async () => {
     const r = await rt([], 'taskboard-archive')
     const board = (await r.request('taskboard', 'GET', '/api/tasks')).body as { tasks: { title: string }[] }

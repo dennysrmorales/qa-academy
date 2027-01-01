@@ -121,6 +121,15 @@ describe('TaskBoard UI', () => {
     expect(screen.getByText('62/50')).toBeTruthy()
   })
 
+  it('TB7 on: the form itself still blocks an empty title (the bug is API-only)', async () => {
+    const rt = await mount('taskboard', '/', ['TB7'])
+    fireEvent.click(await screen.findByRole('button', { name: '+ New task' }))
+    const before = Number(one(rt.db, 'SELECT count(*) AS n FROM tasks')?.n)
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Title is required')).toBeTruthy()
+    expect(Number(one(rt.db, 'SELECT count(*) AS n FROM tasks')?.n)).toBe(before)
+  })
+
   const editThenCancel = async () => {
     const todo = await screen.findByRole('region', { name: 'To do' })
     fireEvent.click(within(todo).getByText('Buy birthday gift for Sam'))

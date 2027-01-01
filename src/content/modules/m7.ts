@@ -7,7 +7,7 @@ export const m7: Module = {
   title: 'Databases and SQL',
   summary: 'Tables and keys, SELECT/WHERE/ORDER BY, COUNT/GROUP BY/JOIN, and using SQL to check what the UI saved.',
   unlocksText: 'DB check tickets',
-  unlocksTickets: ['QA-203', 'QA-301'],
+  unlocksTickets: ['QA-203', 'QA-301', 'QA-208'],
   lessons: [
     {
       id: '7.1',
