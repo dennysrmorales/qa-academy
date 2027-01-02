@@ -1,5 +1,6 @@
 // Deterministic grading (plan section 8). Runs in the browser; no AI involved.
 import type { AnswerBug, BugReport, CriterionMark, Ticket, Verdict } from '../../types'
+import { evidenceList } from '../workspace/evidence'
 
 export type MatchLevel = 'full' | 'half' | 'none'
 
@@ -134,7 +135,7 @@ export function reportQuality(report: BugReport, bug: AnswerBug | null): Quality
   ]
   const base = checks.reduce((s, c) => s + c.points, 0)
   // Any evidence counts once: a request, a SQL result or screenshots. More of it doesn't add more.
-  const evidenceBonus = report.evidence || report.screenshots?.length ? 5 : 0
+  const evidenceBonus = evidenceList(report).length || report.screenshots?.length ? 5 : 0
   return { reportId: report.id, checks, evidenceBonus, total: Math.min(30, base + evidenceBonus) }
 }
 

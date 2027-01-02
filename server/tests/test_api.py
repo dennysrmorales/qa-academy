@@ -173,3 +173,14 @@ def test_real_export_round_trips(client: TestClient) -> None:
     exported = json.loads(Path(os.environ["QA_EXPORT_FILE"]).read_text(encoding="utf-8"))["progress"]
     save(client, exported, 0)
     assert client.get("/api/progress").json()["progress"] == exported
+
+
+def test_several_evidence_items_round_trip(client: TestClient) -> None:
+    """A report can hold several pieces of evidence (a request and a SQL result); they come back in order."""
+    p = copy.deepcopy(sample_progress())
+    evs = [{"kind": "network", "summary": "PATCH /api/cart 200", "payload": {"status": 200}},
+           {"kind": "sql", "summary": "SELECT * FROM cart_items", "payload": {"rows": [[1, -2]]}}]
+    p["ticketAttempts"]["QA-106"][0]["reports"][0]["evidence"] = evs
+    save(client, p, 0)
+    assert client.get("/api/progress").json()["progress"]["ticketAttempts"]["QA-106"][0]["reports"][0]["evidence"] == evs
+

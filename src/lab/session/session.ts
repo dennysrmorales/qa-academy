@@ -51,7 +51,7 @@ export function reportFromNote(note: SessionNote): BugReport {
     category: '',
     area: '',
     noteId: note.id,
-    ...(note.evidence ? { evidence: note.evidence } : {}),
+    ...(note.evidence ? { evidence: [note.evidence] } : {}),
     ...(note.screenshots?.length ? { screenshots: note.screenshots.map((s) => ({ ...s })) } : {}),
   }
 }

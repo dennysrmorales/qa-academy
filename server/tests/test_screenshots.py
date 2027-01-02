@@ -207,6 +207,17 @@ def test_screenshots_on_session_notes_are_kept(client: TestClient, no_grace: Non
     assert client.get("/api/progress").json()["progress"]["ticketAttempts"]["QA-106"][0]["session"]["notes"][0]["id"] == "n2"
 
 
+def test_screenshots_on_the_open_report_are_kept(client: TestClient, no_grace: None) -> None:
+    """The report open in the form (autosaved in the draft) keeps its screenshots."""
+    in_open, unused = shot_id(client), shot_id(client)
+    p = copy.deepcopy(sample_progress())
+    p["drafts"]["QA-109"]["openReport"] = {"id": "r9", "title": "Half written", "steps": [], "expected": "", "actual": "", "severity": "",
+                                           "priority": "", "category": "", "area": "", "screenshots": [{"id": in_open, "caption": ""}]}
+    save(client, p, 0)
+    assert {s["id"] for s in client.get("/api/screenshots").json()} == {in_open}
+    assert unused not in {s["id"] for s in client.get("/api/screenshots").json()}
+
+
 def test_fresh_uploads_get_a_grace_period(client: TestClient) -> None:
     a = shot_id(client)  # uploaded, but the draft that uses it hasn't been saved yet
     save(client, sample_progress(), 0)
