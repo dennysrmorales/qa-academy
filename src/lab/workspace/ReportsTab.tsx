@@ -17,6 +17,8 @@ import { NotesList, PinnedNote, WriteupNotes } from '../session/SessionPanels'
 import { pasteSteps } from './steps'
 import { listWords, missingForGrading } from './reportChecks'
 import { DraftPill } from './DraftPill'
+import { addEvidence, evidenceList, MAX_EVIDENCE_PER_REPORT, removeEvidence } from './evidence'
+import { newReport, openReportChanged, openReportInForm } from './reportActions'
 
 /** Add screenshots to a report, up to the limit. Says so when some didn't fit. */
 function addShots(r: BugReport, shots: Screenshot[]): BugReport {
@@ -42,63 +44,38 @@ export function verdictOptions(ticket: Ticket): { value: Verdict; label: string;
   ]
 }
 
-const newReport = (ticket: Ticket): BugReport => ({
-  id: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`,
-  title: '',
-  steps: ['', ''],
-  expected: '',
-  actual: '',
-  severity: '',
-  priority: '',
-  category: '',
-  area: '',
-  ...(ticket ? {} : {}),
-})
-
 export function ReportsTab({ ticket, draft, readOnly = false }: { ticket: Ticket; draft: TicketDraft; readOnly?: boolean }) {
   const updateDraft = useProgress((s) => s.updateDraft)
-  const pending = useWorkspace((s) => s.pendingEvidence)
-  const takeEvidence = useWorkspace((s) => s.takeEvidence)
-  const [editing, setEditing] = useState<BugReport | null>(null)
+  // The open report is part of the draft (autosaved), so switching tabs or reloading keeps it.
+  const editing = readOnly ? null : (draft.openReport ?? null)
+  const setEditing = (r: BugReport | null) => (r ? openReportInForm(ticket.id, r) : updateDraft(ticket.id, { openReport: undefined }))
   const exploratory = ticket.type === 'exploratory'
   const needsReports = exploratory || draft.verdict === 'fail'
   // In a session's write-up, reports only come from notes, so nothing may start a report by itself.
   const session = readOnly ? null : draftSession(ticket, draft)
   const fromNotesOnly = !!session
 
-  // Evidence picked in the Network panel or DB viewer goes into the open report, or a new one.
-  useEffect(() => {
-    if (!pending) return
-    if (fromNotesOnly && !editing) {
-      takeEvidence()
-      toast({ icon: '📎', title: 'Open a report first', body: 'Choose "Write bug report" or "Edit report" on a note, then attach the evidence.' })
-      return
-    }
-    const ev = takeEvidence()
-    if (!ev) return
-    setEditing((cur) => ({ ...(cur ?? newReport(ticket)), evidence: ev }))
-  }, [pending, takeEvidence, ticket, fromNotesOnly, editing])
-
   // A screenshot captured from the app area with no report open starts a new report.
   // (With a report open, the form picks it up itself.)
   const pendingShots = useWorkspace((s) => s.pendingShots)
   const takeShots = useWorkspace((s) => s.takeShots)
+  const hasOpen = !!editing
   useEffect(() => {
-    if (editing || readOnly || pendingShots.length === 0) return
+    if (hasOpen || readOnly || pendingShots.length === 0) return
     const shots = takeShots()
     if (!shots.length) return
     if (fromNotesOnly) {
       toast({ icon: '📷', title: 'Open a report first', body: 'Choose "Write bug report" or "Edit report" on a note, then capture again. Screenshots taken with a report open go straight into it.' })
       return
     }
-    setEditing(addShots(newReport(ticket), shots))
-  }, [editing, readOnly, pendingShots, takeShots, ticket, fromNotesOnly])
+    openReportInForm(ticket.id, addShots(newReport(), shots))
+  }, [hasOpen, readOnly, pendingShots, takeShots, ticket.id, fromNotesOnly])
 
   const saveReport = (r: BugReport) => {
     const exists = draft.reports.some((x) => x.id === r.id)
-    updateDraft(ticket.id, { reports: exists ? draft.reports.map((x) => (x.id === r.id ? r : x)) : [...draft.reports, r] })
-    setEditing(null)
+    updateDraft(ticket.id, { reports: exists ? draft.reports.map((x) => (x.id === r.id ? r : x)) : [...draft.reports, r], openReport: undefined })
   }
+  const autosave = (r: BugReport) => updateDraft(ticket.id, { openReport: r })
   const deleteReport = (id: string) => updateDraft(ticket.id, { reports: draft.reports.filter((x) => x.id !== id) })
 
   if (readOnly) return <SubmittedAnswers ticket={ticket} draft={draft} />
@@ -109,7 +86,15 @@ export function ReportsTab({ ticket, draft, readOnly = false }: { ticket: Ticket
     return (
       <>
         {note && <PinnedNote note={note} index={noteIndex} severity={session!.severities[note.id]} />}
-        <BugReportForm ticket={ticket} initial={editing} onSave={saveReport} onCancel={() => setEditing(null)} />
+        <BugReportForm
+          key={editing.id}
+          ticket={ticket}
+          initial={editing}
+          changed={openReportChanged(draft)}
+          onChange={autosave}
+          onSave={saveReport}
+          onDiscard={() => setEditing(null)}
+        />
       </>
     )
   }
@@ -172,7 +157,7 @@ export function ReportsTab({ ticket, draft, readOnly = false }: { ticket: Ticket
       <section>
         <div className="mb-2 flex items-center justify-between">
           <h3 className="font-semibold text-slate-900">{exploratory ? 'Bug reports' : '2. Bug reports'}</h3>
-          <Button size="sm" onClick={() => setEditing(newReport(ticket))} disabled={!needsReports}>
+          <Button size="sm" onClick={() => setEditing(newReport())} disabled={!needsReports}>
             + New bug report
           </Button>
         </div>
@@ -191,7 +176,7 @@ export function ReportsTab({ ticket, draft, readOnly = false }: { ticket: Ticket
                 {r.category && <Pill>{r.category}</Pill>}
                 {r.area && <Pill color="blue">{r.area}</Pill>}
                 {r.severity && <Pill color="amber">{r.severity}</Pill>}
-                {r.evidence && <Pill color="violet">📎 evidence</Pill>}
+                {evidenceList(r).length > 0 && <Pill color="violet">📎 {evidenceList(r).length} evidence</Pill>}
                 {!!r.screenshots?.length && (
                   <Pill color="violet">
                     📷 {r.screenshots.length} screenshot{r.screenshots.length === 1 ? '' : 's'}
@@ -262,7 +247,11 @@ function SubmittedAnswers({ ticket, draft }: { ticket: Ticket; draft: TicketDraf
                   <dd className="text-slate-800">{r.actual || '—'}</dd>
                 </dl>
               )}
-              {r.evidence && <p className="mt-2 truncate rounded bg-violet-50 px-2 py-1 font-mono text-xs text-violet-900">📎 {r.evidence.summary}</p>}
+              {evidenceList(r).map((ev, k) => (
+                <p key={k} className="mt-2 truncate rounded bg-violet-50 px-2 py-1 font-mono text-xs text-violet-900">
+                  📎 {ev.summary}
+                </p>
+              ))}
               {!!r.screenshots?.length && (
                 <div className="mt-2">
                   <ScreenshotGallery shots={r.screenshots} />
@@ -276,8 +265,35 @@ function SubmittedAnswers({ ticket, draft }: { ticket: Ticket; draft: TicketDraf
   )
 }
 
-function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; initial: BugReport; onSave(r: BugReport): void; onCancel(): void }) {
+function BugReportForm({
+  ticket,
+  initial,
+  changed,
+  onChange,
+  onSave,
+  onDiscard,
+}: {
+  ticket: Ticket
+  initial: BugReport
+  /** The report differs from its saved version (or from blank). */
+  changed: boolean
+  /** Autosave: called with every change. */
+  onChange(r: BugReport): void
+  onSave(r: BugReport): void
+  onDiscard(): void
+}) {
   const [r, setR] = useState<BugReport>(initial)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  // Autosave every change into the draft, so switching tabs or reloading loses nothing.
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    onChange(r)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r])
   const [attempted, setAttempted] = useState(false)
   const [showCategoryHelp, setShowCategoryHelp] = useState(false)
   const entries = useNetworkLog((s) => s.entries)
@@ -346,6 +362,7 @@ function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; 
   const field = 'w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm'
   const label = 'mb-1 block text-xs font-medium text-slate-700'
 
+  const attached = new Set(evidenceList(r).map((e) => e.summary + JSON.stringify(e.payload)))
   const evidenceChoices: Evidence[] = [
     ...(lastSql ? [lastSql] : []),
     ...[...entries]
@@ -356,7 +373,7 @@ function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; 
         summary: `${APP_NAMES[e.appId]}: ${networkSummary(e)}`,
         payload: { method: e.method, url: e.url, status: e.status, request: e.requestBody, response: e.responseBody },
       })),
-  ]
+  ].filter((e) => !attached.has(e.summary + JSON.stringify(e.payload)))
 
   return (
     <form
@@ -555,24 +572,34 @@ function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; 
         <label htmlFor="br-ev" className={label}>
           Request or SQL evidence <span className="font-normal text-slate-400">(optional, earns a bonus)</span>
         </label>
-        {r.evidence ? (
-          <div className="flex items-center gap-2 rounded-lg bg-violet-50 px-2.5 py-1.5 text-xs text-violet-900">
-            📎 <span className="flex-1 truncate font-mono">{r.evidence.summary}</span>
-            <button type="button" className="underline" onClick={() => set({ evidence: undefined })}>
-              Remove
-            </button>
-          </div>
+        {evidenceList(r).length > 0 && (
+          <ul className="mb-1.5 space-y-1">
+            {evidenceList(r).map((ev, i) => (
+              <li key={i} className="flex items-center gap-2 rounded-lg bg-violet-50 px-2.5 py-1.5 text-xs text-violet-900">
+                {ev.kind === 'sql' ? '🗄️' : '🌐'} <span className="flex-1 truncate font-mono">{ev.summary}</span>
+                <button type="button" className="underline" aria-label={`Remove evidence ${i + 1}`} onClick={() => setR((x) => removeEvidence(x, i))}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {evidenceList(r).length >= MAX_EVIDENCE_PER_REPORT ? (
+          <p className="text-xs text-slate-500">That's the limit of {MAX_EVIDENCE_PER_REPORT}. Remove one to add another.</p>
         ) : (
           <select
             id="br-ev"
             value=""
             onChange={(e) => {
               const ev = evidenceChoices[Number(e.target.value)]
-              if (ev) set({ evidence: ev })
+              if (!ev) return
+              const res = addEvidence(r, ev)
+              if (res.outcome === 'duplicate') toast({ icon: '📎', title: 'Already attached' })
+              setR(res.report)
             }}
             className={field}
           >
-            <option value="">{evidenceChoices.length ? 'Attach a request or SQL result…' : 'Use the app or run a query first'}</option>
+            <option value="">{evidenceChoices.length ? (evidenceList(r).length ? 'Add another request or SQL result…' : 'Attach a request or SQL result…') : 'Use the app or run a query first'}</option>
             {evidenceChoices.map((ev, i) => (
               <option key={i} value={i}>
                 {ev.summary}
@@ -591,12 +618,27 @@ function BugReportForm({ ticket, initial, onSave, onCancel }: { ticket: Ticket; 
           You can save now. Before you submit, add a {listWords(forGrading)}: grading matches your report to a bug using them.
         </p>
       )}
-      <div className="flex gap-2 pt-1">
-        <Button type="submit">Save report</Button>
-        <Button variant="secondary" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
+      {confirmDiscard ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 p-2 text-xs text-rose-900">
+          <span className="flex-1">Throw away the changes to this report?</span>
+          <Button size="sm" variant="secondary" onClick={() => setConfirmDiscard(false)}>
+            Keep editing
+          </Button>
+          <Button size="sm" variant="danger" onClick={onDiscard}>
+            Discard changes
+          </Button>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 pt-1">
+          <Button type="submit">Save report</Button>
+          <Button variant="secondary" onClick={() => (changed ? setConfirmDiscard(true) : onDiscard())}>
+            {changed ? 'Discard changes' : 'Close'}
+          </Button>
+          <span className="ml-auto text-xs text-slate-500" aria-live="polite">
+            {changed ? '✓ Autosaved · safe to switch tabs' : ''}
+          </span>
+        </div>
+      )}
     </form>
   )
 }

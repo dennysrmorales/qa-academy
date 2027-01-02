@@ -4,18 +4,17 @@ import { APP_NAMES } from '../../apps/flags'
 import { useNetworkLog } from '../LabContext'
 import type { NetworkEntry } from '../api/server'
 import { JsonView, StatusBadge } from '../tools/JsonView'
-import { Button } from '../../components/ui'
-import { useWorkspace } from './workspaceStore'
+import type { Ticket } from '../../types'
+import { AttachMenu } from './AttachMenu'
 
 export function networkSummary(e: NetworkEntry) {
   const path = e.url.replace(/^https?:\/\/[^/]+/, '')
   return `${e.method} ${path} → ${e.status}`
 }
 
-export function NetworkPanel() {
+export function NetworkPanel({ ticket }: { ticket: Ticket }) {
   const entries = useNetworkLog((s) => s.entries)
   const clear = useNetworkLog((s) => s.clear)
-  const attach = useWorkspace((s) => s.attach)
   const [selected, setSelected] = useState<number | null>(null)
   const [tab, setTab] = useState<'response' | 'request' | 'headers'>('response')
   const sel = entries.find((e) => e.id === selected) ?? null
@@ -92,20 +91,16 @@ export function NetworkPanel() {
                 {t}
               </button>
             ))}
-            <Button
-              size="sm"
-              variant="secondary"
+            <AttachMenu
+              ticket={ticket}
               className="ml-auto"
-              onClick={() =>
-                attach({
-                  kind: 'network',
-                  summary: `${APP_NAMES[sel.appId]}: ${networkSummary(sel)}`,
-                  payload: { method: sel.method, url: sel.url, status: sel.status, request: sel.requestBody, response: sel.responseBody },
-                })
-              }
-            >
-              📎 Attach to bug report
-            </Button>
+              label="📎 Attach to bug report"
+              evidence={() => ({
+                kind: 'network',
+                summary: `${APP_NAMES[sel.appId]}: ${networkSummary(sel)}`,
+                payload: { method: sel.method, url: sel.url, status: sel.status, request: sel.requestBody, response: sel.responseBody },
+              })}
+            />
           </div>
           <div className="min-h-0 flex-1 overflow-auto p-3">
             {tab === 'response' && <JsonView value={sel.responseBody} maxHeight="max-h-none" />}

@@ -104,7 +104,8 @@ def _ids_in_drafts(conn: sqlite3.Connection) -> set[str]:
     ids: set[str] = set()
     for (draft_json,) in conn.execute("SELECT draft_json FROM drafts"):
         draft = json.loads(draft_json) or {}
-        ids |= _ids_in_reports(draft.get("reports")) | _ids_in_session(draft)
+        # The report open in the form (autosaved) counts too.
+        ids |= _ids_in_reports(draft.get("reports")) | _ids_in_reports([draft.get("openReport")]) | _ids_in_session(draft)
     return ids
 
 

@@ -173,11 +173,13 @@ def _insert_attempt(conn: sqlite3.Connection, ticket_id: str, n: int, a: dict) -
             )
         for sp, text in enumerate(r.get("steps") or []):
             conn.execute("INSERT INTO report_steps (report_id, position, text) VALUES (?, ?, ?)", (report_id, sp, text))
-        ev = r.get("evidence")
-        if ev:
+        # Evidence is a list (several per report); reports saved before that hold a single object.
+        ev_all = r.get("evidence")
+        ev_list = ev_all if isinstance(ev_all, list) else [ev_all] if ev_all else []
+        for ep, ev in enumerate(e for e in ev_list if isinstance(e, dict)):
             conn.execute(
-                "INSERT INTO evidence (report_id, position, kind, summary, payload_json, extra_json) VALUES (?, 0, ?, ?, ?, ?)",
-                (report_id, ev.get("kind", ""), ev.get("summary", ""),
+                "INSERT INTO evidence (report_id, position, kind, summary, payload_json, extra_json) VALUES (?, ?, ?, ?, ?, ?)",
+                (report_id, ep, ev.get("kind", ""), ev.get("summary", ""),
                  _dumps(ev["payload"]) if "payload" in ev else None, _extra(ev, EVIDENCE_KEYS)),
             )
 
@@ -201,15 +203,13 @@ def load_progress(conn: sqlite3.Connection) -> tuple[dict | None, int]:
     steps: dict[int, list[str]] = {}
     for r in conn.execute("SELECT report_id, text FROM report_steps ORDER BY report_id, position"):
         steps.setdefault(r["report_id"], []).append(r["text"])
-    evidence: dict[int, dict] = {}
+    evidence: dict[int, list[dict]] = {}
     for r in conn.execute("SELECT * FROM evidence ORDER BY report_id, position"):
-        if r["report_id"] in evidence:
-            continue  # the app attaches one piece of evidence per report (for now)
         ev: dict[str, Any] = {"kind": r["kind"], "summary": r["summary"]}
         if r["payload_json"] is not None:
             ev["payload"] = _loads(r["payload_json"])
         ev.update(_loads(r["extra_json"]) or {})
-        evidence[r["report_id"]] = ev
+        evidence.setdefault(r["report_id"], []).append(ev)
     shots: dict[int, list[dict]] = {}
     for r in conn.execute("SELECT * FROM report_screenshots ORDER BY report_id, position"):
         shots.setdefault(r["report_id"], []).append({"id": r["screenshot_id"], "caption": r["caption"], **(_loads(r["extra_json"]) or {})})
@@ -221,7 +221,9 @@ def load_progress(conn: sqlite3.Connection) -> tuple[dict | None, int]:
             "priority": r["priority"], "category": r["category"], "area": r["area"],
         }
         if r["id"] in evidence:
-            rep["evidence"] = evidence[r["id"]]
+            # One item comes back as an object, as older saves stored it; several as a list.
+            evs = evidence[r["id"]]
+            rep["evidence"] = evs[0] if len(evs) == 1 else evs
         if r["id"] in shots:
             rep["screenshots"] = shots[r["id"]]
         rep.update(_loads(r["extra_json"]) or {})

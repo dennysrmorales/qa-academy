@@ -25,6 +25,7 @@ import { debriefScore, draftSession, isSessionTicket } from '../lab/session/sess
 import { DebriefView, IntroView, NotesTab } from '../lab/session/SessionPanels'
 import { endSession, startSession } from '../lab/session/actions'
 import { missingForGrading } from '../lab/workspace/reportChecks'
+import { keepOpen, openReportChanged } from '../lab/workspace/reportActions'
 
 export function TicketWorkspace() {
   const { ticketId = '' } = useParams()
@@ -533,8 +534,8 @@ function ToolsPanel({ ticket, draft, readOnly }: { ticket: Ticket; draft: Ticket
         {(tab === 'report' || (readOnly && tab !== 'checklist')) &&
           (exploring && session ? <NotesTab ticket={ticket} session={session} /> : <ReportsTab ticket={ticket} draft={draft} readOnly={readOnly} />)}
         {tab === 'checklist' && <Checklist ticket={ticket} draft={draft} readOnly={readOnly} />}
-        {!readOnly && tab === 'network' && <NetworkPanel />}
-        {!readOnly && tab === 'db' && <DbViewer appIds={ticket.appIds} />}
+        {!readOnly && tab === 'network' && <NetworkPanel ticket={ticket} />}
+        {!readOnly && tab === 'db' && <DbViewer ticket={ticket} />}
       </div>
     </>
   )
@@ -581,7 +582,9 @@ function useSubmit(ticket: Ticket, attemptNo: number) {
       const draft = useProgress.getState().drafts[ticket.id]
       if (!draft) return
       const exploratory = ticket.type === 'exploratory'
-      const reports = exploratory || draft.verdict === 'fail' ? draft.reports : []
+      // A report still open in the form is submitted as it is, so no work is lost.
+      const all = keepOpen(draft).reports
+      const reports = exploratory || draft.verdict === 'fail' ? all : []
       const sub = { verdict: exploratory ? null : draft.verdict, reports, criteria: draft.criteria, hintsUsed: draft.hintsUsed }
       const result = grade(ticket, sub)
       const { newBadges } = submitAttempt({
@@ -614,11 +617,14 @@ function SubmitDialog({ ticket, draft, onCancel, onSubmit }: { ticket: Ticket; d
   const exploratory = ticket.type === 'exploratory'
   const problems: string[] = []
   if (!exploratory && !draft.verdict) problems.push('Choose a verdict in the "Verdict & reports" tab.')
-  if (!exploratory && draft.verdict === 'fail' && draft.reports.length === 0) problems.push('A "fail" verdict needs at least one bug report.')
+  const allReports = keepOpen(draft).reports
+  if (!exploratory && draft.verdict === 'fail' && allReports.length === 0) problems.push('A "fail" verdict needs at least one bug report.')
   const warnings: string[] = []
-  if (exploratory && draft.reports.length === 0) warnings.push("You haven't filed any bug reports.")
+  if (openReportChanged(draft))
+    warnings.push(`Your open report "${draft.openReport!.title.trim() || 'Untitled report'}" isn't saved yet. It will be submitted as it is.`)
+  if (exploratory && allReports.length === 0) warnings.push("You haven't filed any bug reports.")
   {
-    const sent = exploratory || draft.verdict === 'fail' ? draft.reports : []
+    const sent = exploratory || draft.verdict === 'fail' ? allReports : []
     const ungradable = sent.filter((r) => missingForGrading(r).length).length
     if (ungradable)
       warnings.push(
@@ -633,7 +639,7 @@ function SubmitDialog({ ticket, draft, onCancel, onSubmit }: { ticket: Ticket; d
     const unmarked = (ticket.acceptanceCriteria ?? []).filter((_, i) => (draft.criteria[String(i)] ?? 'untested') === 'untested').length
     if (unmarked) warnings.push(`${unmarked} acceptance criteri${unmarked === 1 ? 'on is' : 'a are'} not marked (−5 points each).`)
   }
-  if (!exploratory && draft.verdict !== 'fail' && draft.reports.length > 0) warnings.push(`Your ${draft.reports.length} bug report(s) won't be sent because your verdict isn't "fail".`)
+  if (!exploratory && draft.verdict !== 'fail' && allReports.length > 0) warnings.push(`Your ${allReports.length} bug report(s) won't be sent because your verdict isn't "fail".`)
   const verdictLabel = verdictOptions(ticket).find((v) => v.value === draft.verdict)?.label
 
   return (

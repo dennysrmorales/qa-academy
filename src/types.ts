@@ -221,7 +221,11 @@ export type BugReport = {
   priority: Priority | ''
   category: Category | ''
   area: string
-  evidence?: Evidence
+  /**
+   * Requests and SQL results attached as evidence, up to MAX_EVIDENCE_PER_REPORT. Reports saved
+   * before several were allowed hold a single item: always read it with evidenceList().
+   */
+  evidence?: Evidence[] | Evidence
   /** Up to 6. Left out (not an empty list) when there are none. */
   screenshots?: Screenshot[]
   /** Session tickets: the session note this report was written from. */
@@ -285,6 +289,11 @@ export type TicketDraft = {
   /** Set when the draft is a revision: the 1-based number of the attempt it was copied from. */
   revisedFrom?: number
   session?: ExploreSession
+  /**
+   * The report open in the form, autosaved on every change so switching tabs or reloading keeps it.
+   * It is a working copy: Save report moves it into `reports`, Discard changes drops it.
+   */
+  openReport?: BugReport
 }
 
 export type Settings = {
