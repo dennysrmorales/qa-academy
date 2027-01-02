@@ -272,6 +272,25 @@ describe('BankLite', () => {
   it('BL5 off: history is newest first', async () => expect(await historyOrder([])).toBe('newest-first'))
   it('BL5 on: history is oldest first', async () => expect(await historyOrder(['BL5'])).toBe('oldest-first'))
 
+  async function timedTransfer(flags: string[]) {
+    const r = await createRuntime({ flags, clock, latency: () => 0 })
+    const realSetTimeout = globalThis.setTimeout
+    let waited = 0
+    // Record the simulated server wait instead of sleeping through it.
+    globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+      waited += ms ?? 0
+      return realSetTimeout(fn, 0)
+    }) as typeof setTimeout
+    try {
+      const res = await transfer(r, { fromAccountId: 1, toAccountNumber: '4402-2001', amount: 10 })
+      return { status: res.status, waited, delayLeaked: 'delayMs' in res }
+    } finally {
+      globalThis.setTimeout = realSetTimeout
+    }
+  }
+  it('BL8 off: a transfer answers without extra delay', async () => expect(await timedTransfer([])).toEqual({ status: 201, waited: 0, delayLeaked: false }))
+  it('BL8 on: a transfer takes about 4 seconds', async () => expect(await timedTransfer(['BL8'])).toEqual({ status: 201, waited: 4000, delayLeaked: false }))
+
   it('BL6 off: a negative amount is rejected by the API', async () => {
     const r = await rt()
     expect((await transfer(r, { fromAccountId: 1, toAccountNumber: '4402-2001', amount: -50 })).status).toBe(400)

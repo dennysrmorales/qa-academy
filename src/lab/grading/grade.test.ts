@@ -46,7 +46,10 @@ function perfectSubmission(t: Ticket) {
   }
 }
 
-const firstOfType = (type: TicketType, hasBug: boolean) => TICKETS.find((t) => t.type === type && t.answerKey.hasBug === hasBug)
+// Tickets with a bug: prefer one with a single planted bug, since the share maths below assumes one.
+const firstOfType = (type: TicketType, hasBug: boolean) =>
+  TICKETS.find((t) => t.type === type && t.answerKey.hasBug === hasBug && (!hasBug || t.answerKey.bugs.length === 1)) ??
+  TICKETS.find((t) => t.type === type && t.answerKey.hasBug === hasBug)
 
 describe('content', () => {
   it('passes the content check', () => {

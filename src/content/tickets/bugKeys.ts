@@ -238,6 +238,28 @@ export const BUG_KEYS: Record<string, AnswerBug> = {
     explanation: 'Transaction history is sorted oldest first, so recent activity is at the bottom of a long list.',
     howToFind: 'Make a transfer and look for it at the top of the account history. Compare the dates down the list.',
   },
+  BL7: {
+    flagId: 'BL7',
+    category: 'Accessibility',
+    area: 'Transfer',
+    altAreas: ['Transfer amount', 'Transfer recipient'],
+    acceptableSeverities: ['Major'],
+    keywords: ['keyboard', 'tab', 'enter', 'focus', 'review transfer', 'mouse', 'screen reader', 'not a button'],
+    explanation:
+      '"Review transfer" is a styled <div>, not a <button>. A mouse can click it, but Tab skips it and Enter does nothing, so keyboard and screen-reader users cannot send money at all.',
+    howToFind: 'Fill in the transfer form using only the keyboard: Tab through every control and press Enter. Check that focus reaches every button and that each can be pressed.',
+  },
+  BL8: {
+    flagId: 'BL8',
+    category: 'Performance',
+    area: 'Transfer',
+    altAreas: ['POST /transfers'],
+    acceptableSeverities: ['Major', 'Critical'],
+    keywords: ['slow', 'seconds', '4 s', 'spinner', 'loading', 'sending', 'twice', 'double', 'duplicate', 'two transfers'],
+    explanation:
+      'POST /api/transfers takes about 4 seconds, and the Send button shows no "Sending…" and stays clickable. Users click again, and every click sends the money again.',
+    howToFind: 'Watch the POST /api/transfers timing in the Network tab, then click Send twice quickly and check History or the transactions table for a duplicate.',
+  },
   BL6: {
     flagId: 'BL6',
     category: 'Security/Permissions',

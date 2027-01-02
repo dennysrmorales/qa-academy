@@ -14,7 +14,13 @@ export type ApiRequest = {
   headers?: Record<string, string>
 }
 
-export type ApiResponse = { status: number; body: unknown; headers?: Record<string, string> }
+export type ApiResponse = {
+  status: number
+  body: unknown
+  headers?: Record<string, string>
+  /** Extra server time for this response (a planted slow endpoint). Only applied when latency is simulated, so tests stay fast. */
+  delayMs?: number
+}
 
 export type HandlerCtx = {
   db: Db
@@ -111,9 +117,10 @@ export function createServer(deps: ServerDeps): ApiClient {
       response = json(500, { error: 'Internal Server Error' })
     }
     // Responses are serialised like a real network hop, so the UI never shares objects with the server.
-    response = { ...response, body: JSON.parse(JSON.stringify(response.body ?? null)) }
+    const extra = response.delayMs ?? 0
+    response = { status: response.status, headers: response.headers, body: JSON.parse(JSON.stringify(response.body ?? null)) }
 
-    const delay = deps.latency ? deps.latency() : 0
+    const delay = deps.latency ? deps.latency() + extra : 0
     if (delay > 0) await new Promise((r) => setTimeout(r, delay))
     deps.onLog?.({
       id: nextId++,

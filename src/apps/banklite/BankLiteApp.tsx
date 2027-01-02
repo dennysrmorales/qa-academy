@@ -1,7 +1,7 @@
 // BankLite: accounts, transfers, history and statements. All of its planted bugs are in the API.
 import { useEffect, useState } from 'react'
 import { AppLink, useBrowser } from '../../lab/browser/BrowserFrame'
-import { useApi } from '../../lab/LabContext'
+import { useApi, useRuntime } from '../../lab/LabContext'
 import { dateOnly, formatDateTime, money } from '../../lab/clock'
 import { errorOf, NotFound, Spinner, useLoad } from '../common'
 
@@ -278,6 +278,7 @@ function Statement({ accountId }: { accountId: number }) {
 
 function Transfer() {
   const api = useApi('banklite')
+  const { flags } = useRuntime()
   const { data } = useLoad<{ accounts: Account[] }>('banklite', '/api/accounts')
   const [step, setStep] = useState<'form' | 'review' | 'done'>('form')
   const [from, setFrom] = useState<number | null>(null)
@@ -301,6 +302,8 @@ function Transfer() {
     setStep('review')
   }
 
+  // BL8: the busy state was dropped, so Send stays clickable and shows no "Sending…" while the slow request runs.
+  const showBusy = busy && !flags.has('BL8')
   const send = async () => {
     setBusy(true)
     const r = await api('POST', '/api/transfers', { fromAccountId: fromId, toAccountNumber: to.trim(), amount: Number(amount), memo })
@@ -359,7 +362,8 @@ function Transfer() {
           noValidate
           onSubmit={(e) => {
             e.preventDefault()
-            review()
+            // BL7: with no real submit button, pressing Enter does not continue either.
+            if (!flags.has('BL7')) review()
           }}
         >
           <div>
@@ -409,9 +413,16 @@ function Transfer() {
               {formError}
             </p>
           )}
-          <button type="submit" className={`${btn} w-full`}>
-            Review transfer
-          </button>
+          {flags.has('BL7') ? (
+            // BL7: a styled <div> instead of a <button>. It works with a mouse, but Tab skips it and Enter does nothing.
+            <div className={`${btn} w-full cursor-pointer text-center`} onClick={review}>
+              Review transfer
+            </div>
+          ) : (
+            <button type="submit" className={`${btn} w-full`}>
+              Review transfer
+            </button>
+          )}
         </form>
       ) : (
         <div className="space-y-4">
@@ -441,8 +452,8 @@ function Transfer() {
             <button type="button" className={btnGhost} onClick={() => setStep('form')}>
               Back
             </button>
-            <button type="button" className={`${btn} flex-1`} onClick={send} disabled={busy}>
-              {busy ? 'Sending…' : 'Send'}
+            <button type="button" className={`${btn} flex-1`} onClick={send} disabled={showBusy}>
+              {showBusy ? 'Sending…' : 'Send'}
             </button>
           </div>
         </div>

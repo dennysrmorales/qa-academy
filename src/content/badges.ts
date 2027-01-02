@@ -10,6 +10,7 @@ export const BADGES: Badge[] = [
   { id: 'reopened', name: 'Reopened', description: "Correctly reopen 3 'fixed' bugs", icon: '🔁' },
   { id: 'checkpoint-1', name: 'Checkpoint 1 Cleared', description: 'Finish Checkpoint 1 (QA-110), the Modules 1–4 exploratory session', icon: '🏁' },
   { id: 'checkpoint-2', name: 'Checkpoint 2 Cleared', description: 'Finish Checkpoint 2 (QA-208), the Modules 5–7 session that looks beneath the screen', icon: '🏁' },
+  { id: 'checkpoint-3', name: 'Final Checkpoint Cleared', description: 'Finish Checkpoint 3 (QA-306), the Modules 8–10 release go/no-go session', icon: '🏆' },
   { id: 'automation-reader', name: 'Automation Reader', description: 'Pass module 9 with 90% or more', icon: '🤖' },
   { id: 'graduate', name: 'Graduate', description: 'Pass all modules and average 70+ across all 25 tickets', icon: '🎓' },
 ]
