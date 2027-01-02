@@ -9,6 +9,7 @@ import { LabProvider } from '../lab/LabContext'
 import { BrowserFrame } from '../lab/browser/BrowserFrame'
 import { APPS } from './registry'
 import { one } from '../lab/db/sql'
+import { SESSION_TOKENS } from '../lab/db/seed'
 
 afterEach(cleanup)
 
@@ -148,4 +149,42 @@ describe('TaskBoard UI', () => {
     await editThenCancel()
     expect(one(rt.db, "SELECT count(*) AS n FROM tasks WHERE title = 'Changed my mind'")?.n).toBe(1)
   })
+})
+
+describe('BankLite UI', () => {
+  const asBen = async (rt: LabRuntime) => {
+    rt.cookies = { ...rt.cookies, banklite: SESSION_TOKENS.bank }
+  }
+  const fillTransfer = async () => {
+    fireEvent.change(await screen.findByLabelText('To account number'), { target: { value: '4402-2001' } })
+    fireEvent.change(screen.getByLabelText('Amount ($)'), { target: { value: '10' } })
+  }
+  const sentCount = (rt: LabRuntime) => Number(one(rt.db, "SELECT count(*) AS n FROM transactions WHERE counterparty = 'Transfer to 4402-2001'")?.n)
+
+  it('BL7 off: Review transfer is a real button', async () => {
+    await mount('banklite', '/transfer', [], asBen)
+    await fillTransfer()
+    expect(screen.getByRole('button', { name: 'Review transfer' })).toBeTruthy()
+  })
+  it('BL7 on: Review transfer is not a button (keyboard cannot reach it) but a mouse click still works', async () => {
+    await mount('banklite', '/transfer', ['BL7'], asBen)
+    await fillTransfer()
+    expect(screen.queryByRole('button', { name: 'Review transfer' })).toBeNull()
+    fireEvent.click(screen.getByText('Review transfer'))
+    expect(await screen.findByRole('heading', { name: 'Check your transfer' })).toBeTruthy()
+  })
+
+  const doubleClickSend = async (flags: string[]) => {
+    const rt = await mount('banklite', '/transfer', flags, asBen)
+    await fillTransfer()
+    fireEvent.click(screen.getByText('Review transfer'))
+    const send = await screen.findByRole('button', { name: 'Send' })
+    fireEvent.click(send)
+    fireEvent.click(send)
+    await screen.findByRole('heading', { name: 'Transfer complete' })
+    await new Promise((r) => setTimeout(r, 20))
+    return sentCount(rt)
+  }
+  it('BL8 off: Send is disabled while sending, so a double click sends once', async () => expect(await doubleClickSend([])).toBe(1))
+  it('BL8 on: Send stays clickable, so a double click sends twice', async () => expect(await doubleClickSend(['BL8'])).toBe(2))
 })

@@ -18,18 +18,18 @@ export function checkContent(): string[] {
   expect('Module quiz questions', MODULES.reduce((s, m) => s + m.quiz.questions.length, 0), 80)
   expect('Inline check questions', LESSONS.reduce((s, l) => s + l.checks.length, 0), 70)
   expect('SQL challenges', SQL_CHALLENGES.length, 8)
-  expect('Bug flags', ALL_FLAGS.length, 26)
+  expect('Bug flags', ALL_FLAGS.length, 28)
   expect('Lab tickets', TICKETS.length, 25)
   expect('Junior tickets', TICKETS.filter((t) => t.tier === 'junior').length, 11)
   expect('Mid tickets', TICKETS.filter((t) => t.tier === 'mid').length, 8)
   expect('Senior tickets', TICKETS.filter((t) => t.tier === 'senior').length, 6)
   expect('No-bug tickets', TICKETS.filter((t) => !t.answerKey.hasBug).length, 8)
-  expect('Badges', BADGES.length, 11)
+  expect('Badges', BADGES.length, 12)
   if (GLOSSARY.length < 60) err(`Glossary: expected at least 60 terms, found ${GLOSSARY.length}`)
   const widgets = LESSONS.filter((l) => l.widget).length
   if (widgets < 12) err(`Interactive widgets: expected at least 12, found ${widgets}`)
   for (const app of ['shoplite', 'signup', 'taskboard', 'banklite'] as const) {
-    expect(`Flags for ${app}`, ALL_FLAGS.filter((f) => f.appId === app).length, app === 'taskboard' ? 8 : 6)
+    expect(`Flags for ${app}`, ALL_FLAGS.filter((f) => f.appId === app).length, app === 'taskboard' || app === 'banklite' ? 8 : 6)
   }
 
   // ---- Unique ids ----

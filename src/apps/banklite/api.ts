@@ -131,6 +131,8 @@ export const BANKLITE_ROUTES: Route[] = [
       if (tooMuch) return badRequest('Insufficient funds')
       if (amount > 1_000_000) return badRequest('Transfers are limited to $10,000.00 per day')
 
+      // BL8: the new payments service makes every transfer slow (see the response's delayMs).
+      const slow = flags.has('BL8') ? 4000 : 0
       const memo = String(body.memo ?? '').slice(0, 80)
       const now = clock.now().toISOString()
       const newFromBalance = balance - amount
@@ -157,14 +159,17 @@ export const BANKLITE_ROUTES: Route[] = [
           toAfter,
         ])
       }
-      return created({
-        status: 'completed',
-        fromAccountId: Number(from.id),
-        toAccountNumber: to.number,
-        amount,
-        newBalance: Number(to.id) === Number(from.id) ? balance : newFromBalance,
-        createdAt: now,
-      })
+      return {
+        ...created({
+          status: 'completed',
+          fromAccountId: Number(from.id),
+          toAccountNumber: to.number,
+          amount,
+          newBalance: Number(to.id) === Number(from.id) ? balance : newFromBalance,
+          createdAt: now,
+        }),
+        delayMs: slow,
+      }
     },
   },
 ]
